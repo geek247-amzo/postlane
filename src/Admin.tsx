@@ -515,6 +515,54 @@ function CatchallEditor({
   );
 }
 
+type MailServerInventory = {
+  configured: boolean;
+  counts: { domains: number; mailboxes: number; aliases: number; relays: number } | null;
+};
+
+function MailServerSettings() {
+  const [inventory, setInventory] = useState<MailServerInventory | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    api("/admin/mail-server/inventory")
+      .then((value) => {
+        if (mounted) setInventory(value);
+      })
+      .catch(() => {
+        if (mounted) setFailed(true);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  return (
+    <section className="panel">
+      <h3>Mail server inventory</h3>
+      {failed ? (
+        <p role="alert">Could not read the Mailcow inventory.</p>
+      ) : !inventory ? (
+        <p role="status">Loading Mailcow inventory…</p>
+      ) : !inventory.counts ? (
+        <p>Mailcow is not configured for this installation.</p>
+      ) : (
+        <dl>
+          <dt>Domains</dt>
+          <dd>{inventory.counts.domains}</dd>
+          <dt>Mailboxes</dt>
+          <dd>{inventory.counts.mailboxes}</dd>
+          <dt>Aliases listed by Mailcow</dt>
+          <dd>{inventory.counts.aliases}</dd>
+          <dt>Outbound relays</dt>
+          <dd>{inventory.counts.relays}</dd>
+        </dl>
+      )}
+    </section>
+  );
+}
+
 export default function Admin({
   tab,
   setTab,
@@ -1350,6 +1398,14 @@ export default function Admin({
             </button>
             {user.role === "admin" && (
               <button
+                className={section === "mail-server" ? "active" : ""}
+                onClick={() => setSection("mail-server")}
+              >
+                Mail server
+              </button>
+            )}
+            {user.role === "admin" && (
+              <button
                 className={section === "audit" ? "active" : ""}
                 onClick={() => setSection("audit")}
               >
@@ -1362,6 +1418,8 @@ export default function Admin({
               <SpamManager boxes={boxes} notify={notify} />
               <SpamRules boxes={boxes} notify={notify} />
             </div>
+          ) : section === "mail-server" && user.role === "admin" ? (
+            <MailServerSettings />
           ) : section === "audit" ? (
             <div className="panel">
               {records.map((r) => (

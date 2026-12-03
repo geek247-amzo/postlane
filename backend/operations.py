@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select, delete, update, func
 from sqlalchemy.orm import Session
 import pyotp
-from . import config
+from . import config, mailcow
+from .providers import ProviderError
 from .models import (
     User,
     Mailbox,
@@ -80,6 +81,17 @@ def installation(p: Principal = Depends(current), db: Session = Depends(get_db))
         },
         "oauth_callback": config.ORIGIN + "/api/oauth/callback",
     }
+
+
+@router.get("/api/admin/mail-server/inventory")
+def mail_server_inventory(p: Principal = Depends(current)):
+    admin(p)
+    if config.DEMO or not mailcow.configured():
+        return {"configured": False, "counts": None}
+    try:
+        return {"configured": True, "counts": mailcow.inventory_counts()}
+    except ProviderError as exc:
+        raise HTTPException(502, "Could not read the Mailcow inventory") from exc
 
 
 @router.get("/api/admin/mailboxes")
