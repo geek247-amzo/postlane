@@ -12,7 +12,7 @@ def call(method, args):
     token = config.secret_value("STALWART_API_TOKEN")
     if not url or not token:
         raise ProviderError(
-            "Configure STALWART_API_URL and its restricted API token to manage aliases"
+            "Configure STALWART_API_URL and its restricted API token to manage Stalwart"
         )
     parts = urlsplit(url)
     if parts.scheme != "https":
@@ -51,9 +51,36 @@ def find_domain(name):
     matches = [d for d in rows if d.get("name", "").lower() == name.lower()]
     if len(matches) != 1:
         raise ProviderError(
-            "Create this domain in Stalwart before managing its aliases"
+            "Create this domain in Stalwart before managing its mailboxes or aliases"
         )
     return matches[0]["id"]
+
+
+def create_mailbox(address, name, password):
+    """Create an unprivileged hosted mailbox without overwriting an existing account."""
+    local, domain = address.rsplit("@", 1)
+    domain_id = find_domain(domain)
+    result = call(
+        "x:Account/set",
+        {
+            "create": {
+                "mailbox": {
+                    "@type": "User",
+                    "name": local,
+                    "domainId": domain_id,
+                    "description": name,
+                    "credentials": {"0": {"@type": "Password", "secret": password}},
+                    "encryptionAtRest": {"@type": "Disabled"},
+                    "permissions": {"@type": "Inherit"},
+                    "roles": {"@type": "User"},
+                }
+            }
+        },
+    )
+    mailbox_id = (result.get("created") or {}).get("mailbox", {}).get("id")
+    if not mailbox_id:
+        raise ProviderError("Stalwart did not confirm the mailbox was created")
+    return mailbox_id
 
 
 def find_account(address):

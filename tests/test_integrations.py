@@ -26,6 +26,30 @@ def test_webhook_signature_and_replay_window():
         verify_event(body, "1", signature, "secret")
 
 
+def test_stalwart_creates_regular_mailbox_without_updating_accounts(monkeypatch):
+    monkeypatch.setattr(stalwart, "find_domain", lambda name: "domain1")
+    requests = []
+
+    def call(method, args):
+        requests.append((method, args))
+        return {"created": {"mailbox": {"id": "mailbox1"}}}
+
+    monkeypatch.setattr(stalwart, "call", call)
+    assert stalwart.create_mailbox("hello@example.com", "Hello", "test-password") == "mailbox1"
+    [(method, args)] = requests
+    assert method == "x:Account/set"
+    assert set(args) == {"create"}
+    account = args["create"]["mailbox"]
+    assert account["domainId"] == "domain1"
+    assert account["name"] == "hello"
+    assert account["roles"] == {"@type": "User"}
+    assert account["credentials"]["0"]["secret"] == "test-password"
+
+    monkeypatch.setattr(stalwart, "call", lambda *_: {})
+    with pytest.raises(stalwart.ProviderError, match="did not confirm"):
+        stalwart.create_mailbox("hello@example.com", "Hello", "test-password")
+
+
 def test_alias_update_preserves_existing_aliases_and_uses_state(monkeypatch):
     account = {
         "id": "acct1",
