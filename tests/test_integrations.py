@@ -3,7 +3,7 @@ import time
 import hashlib
 import hmac
 import pytest
-from backend import stalwart
+from backend import config, mailcow, stalwart
 from backend.models import *
 from examples.verify_webhook import verify_event
 
@@ -48,6 +48,39 @@ def test_stalwart_creates_regular_mailbox_without_updating_accounts(monkeypatch)
     monkeypatch.setattr(stalwart, "call", lambda *_: {})
     with pytest.raises(stalwart.ProviderError, match="did not confirm"):
         stalwart.create_mailbox("hello@example.com", "Hello", "test-password")
+
+
+def test_hosted_mailbox_can_opt_into_stalwart_without_using_mailcow(
+    client, owner, monkeypatch
+):
+    monkeypatch.setattr(config, "HOSTED_MAIL_ENGINE", "stalwart")
+    calls = []
+    monkeypatch.setattr(stalwart, "create_mailbox", lambda *args: calls.append(args))
+    monkeypatch.setattr(mailcow, "configured", lambda: True)
+
+    def reject_mailcow(*args):
+        pytest.fail("A Stalwart-hosted mailbox must never be changed in Mailcow")
+
+    monkeypatch.setattr(mailcow, "ensure_domain", reject_mailcow)
+    monkeypatch.setattr(mailcow, "delete_mailbox", reject_mailcow)
+    with SessionLocal() as db:
+        db.add(Domain(name="example.com", verified=True))
+        db.commit()
+
+    data = {
+        "email": "hosted@example.com", "name": "Hosted", "provider": "hosted",
+        "password": "temporary-test-password",
+    }
+    response = client.post("/api/mailboxes", json=data)
+    assert response.status_code == 201
+    mailbox_id = response.json()["id"]
+    assert calls == [("hosted@example.com", "Hosted", data["password"])]
+    assert client.post("/api/mailboxes", json=data).status_code == 409
+    assert len(calls) == 1
+    with SessionLocal() as db:
+        assert db.get(Mailbox, mailbox_id).hosted_engine == "stalwart"
+    monkeypatch.setattr(config, "HOSTED_MAIL_ENGINE", "mailcow")
+    assert client.delete(f"/api/mailboxes/{mailbox_id}").status_code == 409
 
 
 def test_alias_update_preserves_existing_aliases_and_uses_state(monkeypatch):

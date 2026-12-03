@@ -40,7 +40,7 @@ Open `http://127.0.0.1:8080` locally, then complete the wizard. For ongoing HTTP
 
 Configure Stalwart's mail TLS certificate using DNS-01 ACME or a certificate installed by your operator. Caddy owns public port 443 for the workspace, so Stalwart TLS-ALPN validation cannot independently use that port with this layout. Caddy's application certificate does not automatically provision SMTP/IMAP TLS.
 
-In Stalwart, create your domains, mailbox accounts, quotas, spam policy, and domain signing keys. Configure authenticated submission, reject unauthorized relay, and keep unused protocols disabled. The application currently connects to existing mail-server accounts; it does not automatically run Stalwart's setup wizard or create server accounts.
+In Stalwart, create your domains and configure quotas, spam policy, domain signing keys and authenticated submission. Reject unauthorized relay and keep unused protocols disabled. For an isolated staging installation, set `HOSTED_MAIL_ENGINE=stalwart` and leave Mailcow management credentials unset. Configure the trusted Stalwart JMAP endpoint and grant `sysAccountCreate` in addition to the domain lookup permissions. Postlane can then create a regular account when an admin adds a hosted mailbox for a verified Postlane domain that already exists in Stalwart. Keep the default `mailcow` for existing installations. Stalwart-hosted mailbox deletion is unavailable from Postlane during this stage.
 
 For each domain, configure and verify:
 

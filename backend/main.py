@@ -23,7 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 from . import config
-from . import mailcow
+from . import mailcow, stalwart
 from .models import *
 from .schemas import *
 from .security import *
@@ -784,6 +784,8 @@ def create_box(
         )
     mailbox_email = str(data.email).strip().lower()
     mailbox_domain = mailbox_email.rsplit("@", 1)[-1]
+    if db.scalar(select(Mailbox.id).where(func.lower(Mailbox.email) == mailbox_email)):
+        raise HTTPException(409, "This mailbox already exists in Postlane")
     if data.provider == "hosted" and not db.scalar(
         select(Domain).where(
             func.lower(Domain.name) == mailbox_domain, Domain.verified == True
@@ -793,8 +795,11 @@ def create_box(
     if data.provider == "hosted":
         mailbox_password = data.password or secrets.token_urlsafe(32)
         try:
-            mailcow.ensure_domain(mailbox_domain)
-            mailcow.ensure_mailbox(mailbox_email, data.name, mailbox_password)
+            if config.HOSTED_MAIL_ENGINE == "stalwart":
+                stalwart.create_mailbox(mailbox_email, data.name, mailbox_password)
+            else:
+                mailcow.ensure_domain(mailbox_domain)
+                mailcow.ensure_mailbox(mailbox_email, data.name, mailbox_password)
         except ProviderError as ex:
             raise HTTPException(502, str(ex)) from ex
     mailbox_data = data.model_dump()
@@ -805,6 +810,7 @@ def create_box(
     db.flush()
     db.add(Grant(user_id=p.user.id, mailbox_id=b.id, can_write=True, can_send=True))
     if data.provider == "hosted":
+        b.hosted_engine = config.HOSTED_MAIL_ENGINE
         b.config = encrypt(
             {
                 "imap_host": config.MAIL_HOST,
@@ -829,6 +835,8 @@ def delete_box(
     b = db.get(Mailbox, box_id)
     if not b:
         raise HTTPException(404, "Mailbox not found")
+    if b.provider == "hosted" and b.hosted_engine == "stalwart":
+        raise HTTPException(409, "Deletion of Stalwart-hosted mailboxes is not supported yet")
     if b.provider == "hosted" and mailcow.configured():
         try:
             mailcow.delete_mailbox(b.email)

@@ -20,6 +20,7 @@ x-app-environment: &app-environment
   AI_API_KEY: ${AI_API_KEY:-}
   AI_MODEL: ${AI_MODEL:-}
   STALWART_API_URL: ${STALWART_API_URL:-}
+  HOSTED_MAIL_ENGINE: ${HOSTED_MAIL_ENGINE:-mailcow}
   STALWART_API_TOKEN: ${STALWART_API_TOKEN:-}
   MAILCOW_API_URL: ${MAILCOW_API_URL:-}
   MAILCOW_API_KEY_FILE: /run/secrets/mailcow_api_key

@@ -33,6 +33,9 @@ PRODUCTION = os.getenv("APP_ENV") == "production"
 DEMO = os.getenv("DEMO_MODE", "false").lower() == "true"
 ORIGIN = os.getenv("APP_URL", "http://127.0.0.1:5173").rstrip("/")
 MAIL_HOST = os.getenv("MAIL_HOST", "").strip()
+HOSTED_MAIL_ENGINE = os.getenv("HOSTED_MAIL_ENGINE", "mailcow").strip().lower()
+if HOSTED_MAIL_ENGINE not in ("mailcow", "stalwart"):
+    raise RuntimeError("HOSTED_MAIL_ENGINE must be mailcow or stalwart")
 MAILCOW_API_URL = os.getenv("MAILCOW_API_URL", "").rstrip("/")
 MAILCOW_API_KEY = secret_value("MAILCOW_API_KEY")
 MAIL_SPF_VALUE = os.getenv("MAIL_SPF_VALUE", "").strip()

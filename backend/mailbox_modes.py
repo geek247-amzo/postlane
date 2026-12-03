@@ -16,6 +16,8 @@ def migrate(engine):
             conn.execute(text("ALTER TABLE mailboxes ADD COLUMN management_mode VARCHAR(20) NOT NULL DEFAULT 'human'"))
         if 'ai_send_enabled' not in names:
             conn.execute(text("ALTER TABLE mailboxes ADD COLUMN ai_send_enabled BOOLEAN NOT NULL DEFAULT FALSE"))
+        if 'hosted_engine' not in names:
+            conn.execute(text("ALTER TABLE mailboxes ADD COLUMN hosted_engine VARCHAR(20) NOT NULL DEFAULT ''"))
 
 
 def mode_ids(db, ids, mode):
