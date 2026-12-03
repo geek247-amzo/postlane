@@ -83,6 +83,33 @@ def create_mailbox(address, name, password):
     return mailbox_id
 
 
+def get_catchall(domain):
+    domain_id = find_domain(domain)
+    rows = call("x:Domain/get", {
+        "ids": [domain_id], "properties": ["id", "catchAllAddress"],
+    }).get("list", [])
+    if len(rows) != 1 or rows[0].get("id") != domain_id:
+        raise ProviderError("Stalwart did not return the domain's catch-all settings")
+    destination = rows[0].get("catchAllAddress") or ""
+    return {"address": "@" + domain, "destination": destination, "active": bool(destination)}
+
+
+def set_catchall(domain, destination):
+    domain_id = find_domain(domain)
+    if destination:
+        find_account(destination)
+    result = call("x:Domain/set", {
+        "update": {domain_id: {"catchAllAddress": destination}},
+    })
+    if domain_id not in (result.get("updated") or {}):
+        raise ProviderError("Stalwart did not confirm the catch-all update")
+    return {"address": "@" + domain, "destination": destination or "", "active": bool(destination)}
+
+
+def delete_catchall(domain):
+    set_catchall(domain, None)
+
+
 def find_account(address):
     local, domain = address.rsplit("@", 1)
     domain_id = find_domain(domain)

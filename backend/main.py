@@ -1612,6 +1612,14 @@ def verify_domain(
     }
 
 
+def catchall_engine():
+    if config.HOSTED_MAIL_ENGINE == "stalwart":
+        return stalwart
+    if not mailcow.configured():
+        raise HTTPException(409, "Mailcow provisioning is not configured")
+    return mailcow
+
+
 @app.get("/api/domains/{domain_id}/catchall")
 def get_domain_catchall(
     domain_id: str, p: Principal = Depends(current), db: Session = Depends(get_db)
@@ -1620,10 +1628,8 @@ def get_domain_catchall(
     domain = db.get(Domain, domain_id)
     if not domain:
         raise HTTPException(404, "Domain not found")
-    if not mailcow.configured():
-        raise HTTPException(409, "Mailcow provisioning is not configured")
     try:
-        return mailcow.get_catchall(domain.name) or {
+        return catchall_engine().get_catchall(domain.name) or {
             "address": "@" + domain.name,
             "destination": "",
             "active": False,
@@ -1655,10 +1661,10 @@ def put_domain_catchall(
             422,
             "Catch-all destination must be an existing hosted mailbox in this domain",
         )
-    if not mailcow.configured():
-        raise HTTPException(409, "Mailcow provisioning is not configured")
+    if config.HOSTED_MAIL_ENGINE == "stalwart" and target.hosted_engine != "stalwart":
+        raise HTTPException(422, "Choose a Stalwart-hosted catch-all destination")
     try:
-        result = mailcow.set_catchall(domain.name, destination)
+        result = catchall_engine().set_catchall(domain.name, destination)
     except ProviderError as ex:
         raise HTTPException(502, str(ex)) from ex
     audit(db, p.user.email, "domain.catchall_enabled", domain.id)
@@ -1674,10 +1680,8 @@ def delete_domain_catchall(
     domain = db.get(Domain, domain_id)
     if not domain:
         raise HTTPException(404, "Domain not found")
-    if not mailcow.configured():
-        raise HTTPException(409, "Mailcow provisioning is not configured")
     try:
-        mailcow.delete_catchall(domain.name)
+        catchall_engine().delete_catchall(domain.name)
     except ProviderError as ex:
         raise HTTPException(502, str(ex)) from ex
     audit(db, p.user.email, "domain.catchall_disabled", domain.id)

@@ -83,6 +83,42 @@ def test_hosted_mailbox_can_opt_into_stalwart_without_using_mailcow(
     assert client.delete(f"/api/mailboxes/{mailbox_id}").status_code == 409
 
 
+def test_catchall_settings_use_stalwart_for_stalwart_hosted_destination(
+    client, mailbox, monkeypatch
+):
+    monkeypatch.setattr(config, "HOSTED_MAIL_ENGINE", "stalwart")
+    monkeypatch.setattr(stalwart, "find_domain", lambda _: "domain1")
+    monkeypatch.setattr(stalwart, "find_account", lambda _: ("account1", None))
+    state = {"catchAllAddress": None}
+
+    def call(method, args):
+        if method == "x:Domain/get":
+            return {"list": [{"id": "domain1", **state}]}
+        assert method == "x:Domain/set"
+        state.update(args["update"]["domain1"])
+        return {"updated": {"domain1": None}}
+
+    monkeypatch.setattr(stalwart, "call", call)
+    with SessionLocal() as db:
+        box = db.get(Mailbox, mailbox["id"])
+        box.provider = "hosted"
+        domain = Domain(name="example.com", verified=True)
+        db.add(domain)
+        db.flush()
+        path = f"/api/domains/{domain.id}/catchall"
+        db.commit()
+
+    data = {"destination": "hello@example.com"}
+    assert client.put(path, json=data).status_code == 422
+    with SessionLocal() as db:
+        db.get(Mailbox, mailbox["id"]).hosted_engine = "stalwart"
+        db.commit()
+    assert client.put(path, json=data).json()["active"] is True
+    assert client.get(path).json()["destination"] == data["destination"]
+    assert client.delete(path).status_code == 200
+    assert client.get(path).json()["active"] is False
+
+
 def test_alias_update_preserves_existing_aliases_and_uses_state(monkeypatch):
     account = {
         "id": "acct1",
