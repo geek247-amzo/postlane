@@ -234,6 +234,68 @@ function SpamManager({
     </section>
   );
 }
+function MailboxQuota({ boxId, editable }: { boxId: string; editable: boolean }) {
+  const path = `/mailboxes/${boxId}/quota`;
+  const [limit, setLimit] = useState<number | null | undefined>(undefined);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  function showQuota(limitBytes: number | null) {
+    setLimit(limitBytes);
+    setInput(limitBytes === null ? "" : String(limitBytes / (1024 * 1024)));
+  }
+
+  useEffect(() => {
+    let mounted = true;
+    api<{ limit_bytes: number | null }>(path)
+      .then((quota) => { if (mounted) showQuota(quota.limit_bytes); })
+      .catch((failure: Error) => { if (mounted) setError(failure.message); });
+    return () => { mounted = false; };
+  }, [path]);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const quota = await api<{ limit_bytes: number | null }>(path, {
+        method: "PUT",
+        body: JSON.stringify({ limit_mib: input === "" ? null : Number(input) }),
+      });
+      showQuota(quota.limit_bytes);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section>
+      <h3>Mailbox storage limit</h3>
+      {error && <p role="alert">{error}</p>}
+      {limit === undefined ? (
+        !error && <p role="status">Loading storage limit…</p>
+      ) : (
+        <>
+          <p>{limit === null ? "Uses the mail server default." : `${limit / (1024 * 1024)} MiB`}</p>
+          {editable && (
+            <form onSubmit={save}>
+              <label>
+                Limit in MiB (leave empty to use the server default)
+                <input type="number" min="1" max="1048576" step="1"
+                  value={input} onChange={(event) => setInput(event.target.value)} />
+              </label>
+              <button className="secondary" disabled={saving}>Save storage limit</button>
+            </form>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function AliasEditor({
   box,
   notify,
@@ -2167,6 +2229,10 @@ export default function Admin({
                   Save settings
                 </button>
               </form>
+              {selected.hosted_engine === "stalwart" && (
+                <MailboxQuota key={selected.id} boxId={selected.id}
+                  editable={user.role === "admin" && selected.can_write} />
+              )}
               {user.role === "admin" && selected.provider === "hosted" && (
                 <AliasEditor box={selected} notify={notify} />
               )}{" "}

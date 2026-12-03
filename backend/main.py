@@ -197,7 +197,7 @@ def as_dict(row, fields):
 def public_box(b):
     return as_dict(
         b,
-        "id email name provider color status error last_sync ai_enabled management_mode ai_send_enabled signature signature_html logo_url position",
+        "id email name provider hosted_engine color status error last_sync ai_enabled management_mode ai_send_enabled signature signature_html logo_url position",
     )
 
 
@@ -2160,6 +2160,42 @@ def alias_box(db, p, box_id):
     if config.DEMO or box.provider != "hosted":
         raise HTTPException(409, "Aliases are managed only for live hosted mailboxes")
     return box
+
+
+def require_stalwart_mailbox(box):
+    if config.DEMO or box.provider != "hosted" or box.hosted_engine != "stalwart":
+        raise HTTPException(409, "Quota controls are available for Stalwart-hosted mailboxes")
+
+
+@app.get("/api/mailboxes/{box_id}/quota")
+def get_mailbox_quota(
+    box_id: str, p: Principal = Depends(current), db: Session = Depends(get_db)
+):
+    human(p)
+    box = mailbox_access(db, p, box_id)
+    require_stalwart_mailbox(box)
+    try:
+        return {"limit_bytes": stalwart.mailbox_quota(box.email)}
+    except ProviderError as ex:
+        raise HTTPException(502, str(ex)) from ex
+
+
+@app.put("/api/mailboxes/{box_id}/quota")
+def put_mailbox_quota(
+    box_id: str, data: MailboxQuotaInput, p: Principal = Depends(current),
+    db: Session = Depends(get_db),
+):
+    admin(p)
+    box = mailbox_access(db, p, box_id, "write")
+    require_stalwart_mailbox(box)
+    limit = None if data.limit_mib is None else data.limit_mib * 1024 * 1024
+    try:
+        result = stalwart.set_mailbox_quota(box.email, limit)
+    except ProviderError as ex:
+        raise HTTPException(502, str(ex)) from ex
+    audit(db, p.user.email, "mailbox.quota_updated", box.id)
+    db.commit()
+    return {"limit_bytes": result}
 
 
 @app.get("/api/mailboxes/{box_id}/aliases")

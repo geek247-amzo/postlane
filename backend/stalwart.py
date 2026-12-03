@@ -128,7 +128,7 @@ def delete_catchall(domain):
     set_catchall(domain, None)
 
 
-def find_account(address):
+def find_account(address, *, extra_properties=()):
     local, domain = address.rsplit("@", 1)
     domain_id = find_domain(domain)
     result = call(
@@ -139,7 +139,7 @@ def find_account(address):
         "x:Account/get",
         {
             "ids": result.get("ids", []),
-            "properties": ["id", "name", "domainId", "emailAddress", "aliases"],
+            "properties": ["id", "name", "domainId", "emailAddress", "aliases", *extra_properties],
         },
     )
     matches = [
@@ -150,6 +150,22 @@ def find_account(address):
     if len(matches) != 1:
         raise ProviderError("Hosted account not found in Stalwart")
     return matches[0], fetched.get("state")
+
+
+def mailbox_quota(address):
+    account, _ = find_account(address, extra_properties=("quotas",))
+    return (account.get("quotas") or {}).get("maxDiskQuota")
+
+
+def set_mailbox_quota(address, limit_bytes):
+    account, _ = find_account(address)
+    account_id = account["id"]
+    result = call("x:Account/set", {
+        "update": {account_id: {"quotas/maxDiskQuota": limit_bytes}},
+    })
+    if account_id not in (result.get("updated") or {}):
+        raise ProviderError("Stalwart did not confirm the quota update")
+    return limit_bytes
 
 
 def aliases(address):

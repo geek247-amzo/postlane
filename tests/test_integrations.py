@@ -3,6 +3,7 @@ import time
 import hashlib
 import hmac
 import pytest
+from sqlalchemy import delete
 from backend import config, mailcow, stalwart
 from backend.models import *
 from examples.verify_webhook import verify_event
@@ -117,6 +118,38 @@ def test_catchall_settings_use_stalwart_for_stalwart_hosted_destination(
     assert client.get(path).json()["destination"] == data["destination"]
     assert client.delete(path).status_code == 200
     assert client.get(path).json()["active"] is False
+
+
+def test_hosted_quota_is_readable_with_a_grant_and_writable_only_by_admin(
+    client, owner, mailbox, monkeypatch
+):
+    with SessionLocal() as db:
+        box = db.get(Mailbox, mailbox["id"])
+        box.provider = "hosted"
+        box.hosted_engine = "stalwart"
+        db.commit()
+    quota = {"value": None}
+    monkeypatch.setattr(stalwart, "mailbox_quota", lambda _: quota["value"])
+
+    def set_quota(address, value):
+        assert address == "hello@example.com"
+        quota["value"] = value
+        return value
+
+    monkeypatch.setattr(stalwart, "set_mailbox_quota", set_quota)
+    path = f"/api/mailboxes/{mailbox['id']}/quota"
+    assert client.get(path).json() == {"limit_bytes": None}
+    assert client.put(path, json={"limit_mib": 0}).status_code == 422
+    assert client.put(path, json={"limit_mib": 3072}).json() == {"limit_bytes": 3 * 1024**3}
+    with SessionLocal() as db:
+        db.get(User, owner["id"]).role = "member"
+        db.commit()
+    assert client.get(path).json() == {"limit_bytes": 3 * 1024**3}
+    assert client.put(path, json={"limit_mib": None}).status_code == 403
+    with SessionLocal() as db:
+        db.execute(delete(Grant).where(Grant.user_id == owner["id"]))
+        db.commit()
+    assert client.get(path).status_code == 404
 
 
 def test_alias_update_preserves_existing_aliases_and_uses_state(monkeypatch):

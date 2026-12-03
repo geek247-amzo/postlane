@@ -50,6 +50,10 @@ class CatchallInput(Input):
     destination: EmailStr
 
 
+class MailboxQuotaInput(Input):
+    limit_mib: int | None = Field(ge=1, le=1048576)
+
+
 class MailboxInput(Input):
     email: EmailStr
     name: str = Field(min_length=1, max_length=120)

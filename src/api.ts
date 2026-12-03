@@ -11,6 +11,7 @@ export type Mailbox = {
   name: string;
   email: string;
   provider: string;
+  hosted_engine?: string;
   color: string;
   status: string;
   error: string;
