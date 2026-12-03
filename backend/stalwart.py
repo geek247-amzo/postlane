@@ -1,6 +1,7 @@
 """Narrow Stalwart v0.16 management adapter. No arbitrary JMAP proxy."""
 
 import os
+import ssl
 from urllib.parse import urlsplit
 import httpx
 from . import config
@@ -9,7 +10,10 @@ from .providers import ProviderError
 
 def call(method, args):
     url = os.getenv("STALWART_API_URL", "").rstrip("/")
-    token = config.secret_value("STALWART_API_TOKEN")
+    try:
+        token = config.secret_value("STALWART_API_TOKEN")
+    except OSError as ex:
+        raise ProviderError("Could not read the Stalwart API credential file") from ex
     if not url or not token:
         raise ProviderError(
             "Configure STALWART_API_URL and its restricted API token to manage Stalwart"
@@ -18,7 +22,9 @@ def call(method, args):
     if parts.scheme != "https":
         raise ProviderError("Stalwart management requires a trusted HTTPS endpoint")
     try:
-        with httpx.Client(timeout=25, trust_env=False) as client:
+        ca_file = os.getenv("STALWART_CA_FILE", "").strip()
+        verification = ssl.create_default_context(cafile=ca_file) if ca_file else True
+        with httpx.Client(timeout=25, trust_env=False, verify=verification) as client:
             r = client.post(
                 url,
                 headers={"Authorization": "Bearer " + token},
@@ -37,7 +43,7 @@ def call(method, args):
                 "Stalwart rejected the operation. Check permissions or a conflicting address."
             )
         return result
-    except (httpx.HTTPError, KeyError, IndexError, ValueError) as ex:
+    except (httpx.HTTPError, OSError, KeyError, IndexError, ValueError) as ex:
         raise ProviderError(
             "Could not complete the Stalwart management request"
         ) from ex

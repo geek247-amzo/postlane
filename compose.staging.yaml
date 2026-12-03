@@ -9,7 +9,9 @@ x-staging-env: &staging-env
   MAIL_HOST: mail.stage.example.org
   MAIL_ALLOWED_HOSTS: mail.stage.example.org
   STALWART_API_URL: https://mail.stage.example.org/jmap
-  STALWART_API_TOKEN: ${STAGING_STALWART_TOKEN:-}
+  STALWART_API_TOKEN_FILE: /app/data/stalwart-token
+  STALWART_CA_FILE: /app/data/stalwart-ca.pem
+  SSL_CERT_FILE: /app/data/stalwart-ca.pem
 
 services:
   app:
