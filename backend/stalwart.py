@@ -7,6 +7,15 @@ import httpx
 from . import config
 from .providers import ProviderError
 
+MAILBOX_PERMISSIONS = (
+    "authenticate", "emailReceive", "emailSend", "imapAuthenticate",
+    "imapAppend", "imapCapability", "imapCopy", "imapCreate", "imapDelete",
+    "imapEnable", "imapExamine", "imapExpunge", "imapFetch", "imapId", "imapIdle",
+    "imapList", "imapLsub", "imapMove", "imapNamespace", "imapRename",
+    "imapSearch", "imapSelect", "imapSort", "imapStatus", "imapStore",
+    "imapSubscribe", "imapThread",
+)
+
 
 def call(method, args):
     url = os.getenv("STALWART_API_URL", "").rstrip("/")
@@ -77,7 +86,10 @@ def create_mailbox(address, name, password):
                     "description": name,
                     "credentials": {"0": {"@type": "Password", "secret": password}},
                     "encryptionAtRest": {"@type": "Disabled"},
-                    "permissions": {"@type": "Inherit"},
+                    "permissions": {
+                        "@type": "Replace",
+                        "enabledPermissions": {permission: True for permission in MAILBOX_PERMISSIONS},
+                    },
                     "roles": {"@type": "User"},
                 }
             }
