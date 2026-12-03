@@ -87,9 +87,14 @@ def installation(p: Principal = Depends(current), db: Session = Depends(get_db))
 def mail_server_inventory(p: Principal = Depends(current)):
     admin(p)
     if config.DEMO or not mailcow.configured():
-        return {"configured": False, "counts": None}
+        return {"configured": False, "counts": None, "resources": None}
     try:
-        return {"configured": True, "counts": mailcow.inventory_counts()}
+        resources = mailcow.inventory()
+        return {
+            "configured": True,
+            "counts": {name: len(rows) for name, rows in resources.items()},
+            "resources": resources,
+        }
     except ProviderError as exc:
         raise HTTPException(502, "Could not read the Mailcow inventory") from exc
 

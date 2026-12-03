@@ -40,7 +40,11 @@ def test_mail_server_inventory_is_admin_only_and_returns_counts(client, monkeypa
 
     def list_resources(method, endpoint):
         calls.append((method, endpoint))
-        return [{"private_backend_field": "must not reach the browser"}]
+        return [{
+            "hostname": "smtp.example.com",
+            "password": "must not reach the browser",
+            "private_backend_field": "must not reach the browser",
+        }]
 
     monkeypatch.setattr(mailcow, "_call", list_resources)
     response = client.get(path)
@@ -48,6 +52,12 @@ def test_mail_server_inventory_is_admin_only_and_returns_counts(client, monkeypa
     assert response.json() == {
         "configured": True,
         "counts": {"domains": 1, "mailboxes": 1, "aliases": 1, "relays": 1},
+        "resources": {
+            "domains": [{}],
+            "mailboxes": [{}],
+            "aliases": [{}],
+            "relays": [{"hostname": "smtp.example.com"}],
+        },
     }
     assert len(calls) == 4
 

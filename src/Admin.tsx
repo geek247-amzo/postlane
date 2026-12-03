@@ -518,7 +518,28 @@ function CatchallEditor({
 type MailServerInventory = {
   configured: boolean;
   counts: { domains: number; mailboxes: number; aliases: number; relays: number } | null;
+  resources: {
+    domains: { domain_name: string }[];
+    mailboxes: { username: string }[];
+    aliases: { address: string; goto: string | string[] }[];
+    relays: { hostname: string }[];
+  } | null;
 };
+
+function InventoryGroup({ title, entries }: { title: string; entries: string[] }) {
+  return (
+    <details>
+      <summary>{title} ({entries.length})</summary>
+      {entries.length ? (
+        <ul>
+          {entries.map((entry, index) => <li key={index}>{entry}</li>)}
+        </ul>
+      ) : (
+        <p>No entries returned.</p>
+      )}
+    </details>
+  );
+}
 
 function MailServerSettings() {
   const [inventory, setInventory] = useState<MailServerInventory | null>(null);
@@ -545,19 +566,29 @@ function MailServerSettings() {
         <p role="alert">Could not read the Mailcow inventory.</p>
       ) : !inventory ? (
         <p role="status">Loading Mailcow inventory…</p>
-      ) : !inventory.counts ? (
+      ) : !inventory.resources ? (
         <p>Mailcow is not configured for this installation.</p>
       ) : (
-        <dl>
-          <dt>Domains</dt>
-          <dd>{inventory.counts.domains}</dd>
-          <dt>Mailboxes</dt>
-          <dd>{inventory.counts.mailboxes}</dd>
-          <dt>Aliases listed by Mailcow</dt>
-          <dd>{inventory.counts.aliases}</dd>
-          <dt>Outbound relays</dt>
-          <dd>{inventory.counts.relays}</dd>
-        </dl>
+        <div>
+          <InventoryGroup
+            title="Domains"
+            entries={inventory.resources.domains.map((row) => row.domain_name)}
+          />
+          <InventoryGroup
+            title="Mailboxes"
+            entries={inventory.resources.mailboxes.map((row) => row.username)}
+          />
+          <InventoryGroup
+            title="Aliases listed by Mailcow"
+            entries={inventory.resources.aliases.map((row) =>
+              `${row.address} → ${Array.isArray(row.goto) ? row.goto.join(", ") : row.goto}`
+            )}
+          />
+          <InventoryGroup
+            title="Outbound relays"
+            entries={inventory.resources.relays.map((row) => row.hostname)}
+          />
+        </div>
       )}
     </section>
   );
