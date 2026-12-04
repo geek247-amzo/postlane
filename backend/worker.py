@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import time
 from sqlalchemy import select, update, delete
 from . import config
@@ -11,7 +12,7 @@ from .security import decrypt, draft_hash
 from .events import emit, post_webhook
 from .runtime import heartbeat
 from . import push
-from . import mailcow
+from . import stalwart
 from . import mailbox_modes
 from .spam import sender_address, assess_message, ai_assess_message
 
@@ -255,13 +256,13 @@ def run_deliveries():
         db.commit()
 
 
-def reconcile_mailcow_domains():
-    if not mailcow.configured():
+def reconcile_stalwart_domains():
+    if not os.getenv("STALWART_API_URL") or not config.secret_value("STALWART_API_TOKEN"):
         return
     with SessionLocal() as db:
         domains = [d.name for d in db.scalars(select(Domain))]
-    if domains:
-        mailcow.ensure_domains(domains)
+    for domain in domains:
+        stalwart.ensure_domain(domain)
 
 
 def run():
@@ -282,9 +283,9 @@ def run():
             run_deliveries()
             if now() - last_sync >= 120:
                 try:
-                    reconcile_mailcow_domains()
+                    reconcile_stalwart_domains()
                 except ProviderError as ex:
-                    log.warning("Mailcow domain reconciliation failed: %s", ex)
+                    log.warning("Stalwart domain reconciliation failed: %s", ex)
                 with SessionLocal() as db:
                     for box in db.scalars(
                         select(Mailbox).where(

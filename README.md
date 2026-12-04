@@ -60,7 +60,7 @@ On a fresh Ubuntu 22.04 or 24.04 server, run the installer as root. It installs 
 curl -fsSL https://raw.githubusercontent.com/geek247-amzo/postlane/main/install.sh | sudo bash
 ```
 
-The installer does not configure public DNS, reverse DNS, or a trusted public mail TLS certificate. Finish the Stalwart setup through the local SSH tunnel it prints, configure DNS and mail security, and then complete Postlane first-run setup. See [deployment.md](docs/deployment.md) for the operator steps and limitations. Review `install.sh` before running it on a server.
+The installer does not configure public DNS, reverse DNS, or a trusted public mail TLS certificate. Finish the Stalwart setup through the local SSH tunnel it prints, create a restricted Stalwart management token, save it as `STALWART_API_TOKEN` in `/opt/postlane/.env`, and restart the app and worker. Then configure DNS and mail security and complete Postlane first-run setup. See [deployment.md](docs/deployment.md) for the operator steps and limitations. Review `install.sh` before running it on a server.
 
 For a checkout-based install or upgrade, continue with the manual commands below:
 

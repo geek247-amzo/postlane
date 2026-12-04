@@ -42,7 +42,7 @@ def sync(root):
             os.chmod(target, 0o644)
     # Compose mounts these optional files even when the integration is disabled.
     # Never generate an integration key or replace an existing credential here.
-    for filename, key in {"mailcow_api_key": "MAILCOW_API_KEY", "push_vapid_private_key": "PUSH_VAPID_PRIVATE_KEY"}.items():
+    for filename, key in {"push_vapid_private_key": "PUSH_VAPID_PRIVATE_KEY"}.items():
         target = directory / filename
         value = values.get(key, "")
         if target.is_symlink():

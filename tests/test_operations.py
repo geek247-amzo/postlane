@@ -1,6 +1,6 @@
 import pyotp
 
-from backend import config, mailcow
+from backend import config, stalwart
 from backend.models import SessionLocal, User
 from backend.security import encrypt, passwords
 
@@ -35,37 +35,27 @@ def test_mail_server_inventory_is_admin_only_and_returns_counts(client, monkeypa
     )
     assert response.status_code == 200
     owner_id = response.json()["user"]["id"]
-    monkeypatch.setattr(mailcow, "configured", lambda: True)
-    calls = []
-
-    def list_resources(method, endpoint):
-        calls.append((method, endpoint))
-        return [{
-            "hostname": "smtp.example.com",
-            "password": "must not reach the browser",
-            "private_backend_field": "must not reach the browser",
-        }]
-
-    monkeypatch.setattr(mailcow, "_call", list_resources)
+    monkeypatch.setenv("STALWART_API_URL", "https://mail.example.com/jmap")
+    monkeypatch.setenv("STALWART_API_TOKEN", "synthetic-test-token")
+    resources = {
+        "domains": [{"domain_name": "example.com"}],
+        "mailboxes": [{"username": "hello@example.com"}],
+        "aliases": [{"address": "sales@example.com", "goto": "hello@example.com"}],
+        "relays": [{"hostname": "smtp.example.net"}],
+    }
+    monkeypatch.setattr(stalwart, "inventory", lambda: resources)
     response = client.get(path)
     assert response.status_code == 200
     assert response.json() == {
         "configured": True,
         "counts": {"domains": 1, "mailboxes": 1, "aliases": 1, "relays": 1},
-        "resources": {
-            "domains": [{}],
-            "mailboxes": [{}],
-            "aliases": [{}],
-            "relays": [{"hostname": "smtp.example.com"}],
-        },
+        "resources": resources,
     }
-    assert len(calls) == 4
 
     with SessionLocal() as db:
         db.get(User, owner_id).role = "member"
         db.commit()
     assert client.get(path).status_code == 403
-    assert len(calls) == 4
 
 
 def test_password_change_checks_current_password(client, owner):

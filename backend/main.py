@@ -23,7 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 from . import config
-from . import mailcow, stalwart
+from . import stalwart
 from .models import *
 from .schemas import *
 from .security import *
@@ -795,11 +795,7 @@ def create_box(
     if data.provider == "hosted":
         mailbox_password = data.password or secrets.token_urlsafe(32)
         try:
-            if config.HOSTED_MAIL_ENGINE == "stalwart":
-                stalwart.create_mailbox(mailbox_email, data.name, mailbox_password)
-            else:
-                mailcow.ensure_domain(mailbox_domain)
-                mailcow.ensure_mailbox(mailbox_email, data.name, mailbox_password)
+            stalwart.ensure_mailbox(mailbox_email, data.name, mailbox_password)
         except ProviderError as ex:
             raise HTTPException(502, str(ex)) from ex
     mailbox_data = data.model_dump()
@@ -810,7 +806,7 @@ def create_box(
     db.flush()
     db.add(Grant(user_id=p.user.id, mailbox_id=b.id, can_write=True, can_send=True))
     if data.provider == "hosted":
-        b.hosted_engine = config.HOSTED_MAIL_ENGINE
+        b.hosted_engine = "stalwart"
         b.config = encrypt(
             {
                 "imap_host": config.MAIL_HOST,
@@ -836,10 +832,8 @@ def delete_box(
     if not b:
         raise HTTPException(404, "Mailbox not found")
     if b.provider == "hosted" and b.hosted_engine == "stalwart":
-        raise HTTPException(409, "Deletion of Stalwart-hosted mailboxes is not supported yet")
-    if b.provider == "hosted" and mailcow.configured():
         try:
-            mailcow.delete_mailbox(b.email)
+            stalwart.delete_mailbox(b.email)
         except ProviderError as ex:
             raise HTTPException(502, str(ex)) from ex
     message_ids = select(Message.id).where(Message.mailbox_id == b.id)
@@ -1527,11 +1521,10 @@ def domain(
             "dns": json.loads(existing.dns_status),
             "mail_host": config.MAIL_HOST,
         }
-    if mailcow.configured():
-        try:
-            mailcow.ensure_domain(domain_name)
-        except ProviderError as ex:
-            raise HTTPException(502, str(ex)) from ex
+    try:
+        stalwart.ensure_domain(domain_name)
+    except ProviderError as ex:
+        raise HTTPException(502, str(ex)) from ex
     d = Domain(name=domain_name)
     db.add(d)
     db.commit()
@@ -1562,15 +1555,10 @@ def verify_domain(
         except dns.exception.DNSException:
             return []
 
-    dkim_selector = "dkim"
-    dkim_value = ""
-    if mailcow.configured():
-        try:
-            dkim_data = mailcow.dkim(d.name)
-            dkim_selector = dkim_data.get("dkim_selector") or dkim_selector
-            dkim_value = dkim_data.get("dkim_txt") or ""
-        except ProviderError:
-            pass
+    try:
+        dkim_keys = stalwart.dkim_records(d.name)
+    except ProviderError:
+        dkim_keys = []
 
     txt = records("_postlane." + d.name, "TXT")
     d.verified = "postlane-verification=" + d.verification in txt
@@ -1596,12 +1584,14 @@ def verify_domain(
     result["dmarc_ok"] = bool(result["dmarc"])
     result["mail_host_a"] = records(config.MAIL_HOST, "A")
     result["mail_host_aaaa"] = records(config.MAIL_HOST, "AAAA")
-    result["dkim_selector"] = dkim_selector
-    result["dkim"] = records(
-        f"{dkim_selector}._domainkey.{d.name}", "TXT"
-    )
-    result["dkim_expected"] = dkim_value
-    result["dkim_ok"] = bool(dkim_value and dkim_value in result["dkim"])
+    result["dkim_records"] = []
+    for key in dkim_keys:
+        observed = records(key["host"], "TXT")
+        result["dkim_records"].append({**key, "observed": observed, "ok": key["value"] in observed})
+    result["dkim"] = [v for key in result["dkim_records"] for v in key["observed"]]
+    result["dkim_selector"] = dkim_keys[0]["host"].split("._domainkey.", 1)[0] if dkim_keys else ""
+    result["dkim_expected"] = dkim_keys[0]["value"] if dkim_keys else ""
+    result["dkim_ok"] = bool(dkim_keys) and all(key["ok"] for key in result["dkim_records"])
     d.dns_status = json.dumps(result)
     audit(db, p.user.email, "domain.dns_checked", d.id)
     db.commit()
@@ -1610,14 +1600,6 @@ def verify_domain(
         "dns": result,
         "mail_host": config.MAIL_HOST,
     }
-
-
-def catchall_engine():
-    if config.HOSTED_MAIL_ENGINE == "stalwart":
-        return stalwart
-    if not mailcow.configured():
-        raise HTTPException(409, "Mailcow provisioning is not configured")
-    return mailcow
 
 
 @app.get("/api/domains/{domain_id}/catchall")
@@ -1629,7 +1611,7 @@ def get_domain_catchall(
     if not domain:
         raise HTTPException(404, "Domain not found")
     try:
-        return catchall_engine().get_catchall(domain.name) or {
+        return stalwart.catchall(domain.name) or {
             "address": "@" + domain.name,
             "destination": "",
             "active": False,
@@ -1661,10 +1643,8 @@ def put_domain_catchall(
             422,
             "Catch-all destination must be an existing hosted mailbox in this domain",
         )
-    if config.HOSTED_MAIL_ENGINE == "stalwart" and target.hosted_engine != "stalwart":
-        raise HTTPException(422, "Choose a Stalwart-hosted catch-all destination")
     try:
-        result = catchall_engine().set_catchall(domain.name, destination)
+        result = stalwart.set_catchall(domain.name, destination)
     except ProviderError as ex:
         raise HTTPException(502, str(ex)) from ex
     audit(db, p.user.email, "domain.catchall_enabled", domain.id)
@@ -1681,7 +1661,7 @@ def delete_domain_catchall(
     if not domain:
         raise HTTPException(404, "Domain not found")
     try:
-        catchall_engine().delete_catchall(domain.name)
+        stalwart.delete_catchall(domain.name)
     except ProviderError as ex:
         raise HTTPException(502, str(ex)) from ex
     audit(db, p.user.email, "domain.catchall_disabled", domain.id)
@@ -2250,8 +2230,10 @@ def delete_alias(
 
 
 from .operations import router as operations_router
+from .mail_admin import router as mail_admin_router
 
 app.include_router(operations_router)
+app.include_router(mail_admin_router)
 from .work import router as work_router
 
 app.include_router(work_router)
