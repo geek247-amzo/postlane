@@ -36,7 +36,6 @@ if [[ ! -e .env ]]; then
   [[ "$APP_HOST" =~ ^[A-Za-z0-9.-]+$ && "$MAIL_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || die "Enter valid DNS hostnames."
   python3 scripts/configure.py --host "$APP_HOST" --mail-host "$MAIL_HOST"
   chmod 600 .env
-  sed -i 's/^HOSTED_MAIL_ENGINE=.*/HOSTED_MAIL_ENGINE=stalwart/' .env
 fi
 
 APP_HOST="$(sed -n 's/^APP_HOST=//p' .env | head -n 1)"

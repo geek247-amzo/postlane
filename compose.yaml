@@ -20,10 +20,8 @@ x-app-environment: &app-environment
   AI_API_KEY: ${AI_API_KEY:-}
   AI_MODEL: ${AI_MODEL:-}
   STALWART_API_URL: ${STALWART_API_URL:-}
-  HOSTED_MAIL_ENGINE: ${HOSTED_MAIL_ENGINE:-stalwart}
   STALWART_API_TOKEN: ${STALWART_API_TOKEN:-}
-  MAILCOW_API_URL: ${MAILCOW_API_URL:-}
-  MAILCOW_API_KEY_FILE: /run/secrets/mailcow_api_key
+  STALWART_CA_FILE: ${STALWART_CA_FILE:-}
   MAIL_SPF_VALUE: ${MAIL_SPF_VALUE:-}
   PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
   PUSH_VAPID_SUBJECT: ${PUSH_VAPID_SUBJECT:-}
@@ -35,7 +33,7 @@ services:
     build: .
     restart: unless-stopped
     environment: *app-environment
-    secrets: [database_password, encryption_key, bootstrap_token, mailcow_api_key, push_vapid_private_key]
+    secrets: [database_password, encryption_key, bootstrap_token, push_vapid_private_key]
     init: true
     pids_limit: 128
     stop_grace_period: 45s
@@ -68,7 +66,7 @@ services:
     restart: unless-stopped
     command: [python, -m, backend.worker]
     environment: *app-environment
-    secrets: [database_password, encryption_key, bootstrap_token, mailcow_api_key, push_vapid_private_key]
+    secrets: [database_password, encryption_key, bootstrap_token, push_vapid_private_key]
     init: true
     pids_limit: 128
     stop_grace_period: 60s
@@ -160,8 +158,6 @@ secrets:
     file: ./secrets/encryption_key
   bootstrap_token:
     file: ./secrets/bootstrap_token
-  mailcow_api_key:
-    file: ./secrets/mailcow_api_key
   push_vapid_private_key:
     file: ./secrets/push_vapid_private_key
 

@@ -577,82 +577,357 @@ function CatchallEditor({
   );
 }
 
-type MailServerInventory = {
-  configured: boolean;
-  counts: { domains: number; mailboxes: number; aliases: number; relays: number } | null;
-  resources: {
-    domains: { domain_name: string }[];
-    mailboxes: { username: string }[];
-    aliases: { address: string; goto: string | string[] }[];
-    relays: { hostname: string }[];
-  } | null;
-};
-
-function InventoryGroup({ title, entries }: { title: string; entries: string[] }) {
-  return (
-    <details>
-      <summary>{title} ({entries.length})</summary>
-      {entries.length ? (
-        <ul>
-          {entries.map((entry, index) => <li key={index}>{entry}</li>)}
-        </ul>
-      ) : (
-        <p>No entries returned.</p>
-      )}
-    </details>
-  );
-}
-
-function MailServerSettings() {
-  const [inventory, setInventory] = useState<MailServerInventory | null>(null);
-  const [failed, setFailed] = useState(false);
-
+function MailServerPanel({ notify }: { notify: (s: string) => void }) {
+  const [queue, setQueue] = useState<any[]>([]);
+  const [relays, setRelays] = useState<any[]>([]);
+  const [assignments, setAssignments] = useState<any[]>([]);
+  const [relayForm, setRelayForm] = useState({
+    name: "",
+    address: "",
+    port: 587,
+    username: "",
+    password: "",
+    implicit_tls: false,
+  });
+  const [assignmentForm, setAssignmentForm] = useState({
+    domain: "",
+    relay: "",
+  });
+  const [busy, setBusy] = useState(false);
+  const loadRelays = async () => {
+    try {
+      const result = await api<{ routes: any[]; assignments: any[] }>(
+        "/admin/mail/relays",
+      );
+      setRelays(result.routes);
+      setAssignments(result.assignments);
+      if (!assignmentForm.relay && result.routes[0])
+        setAssignmentForm((v) => ({ ...v, relay: result.routes[0].name }));
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  };
+  const load = async () => {
+    try {
+      setQueue(await api("/admin/mail/queue"));
+    } catch (e) {
+      notify((e as Error).message);
+    }
+  };
   useEffect(() => {
-    let mounted = true;
-    api("/admin/mail-server/inventory")
-      .then((value) => {
-        if (mounted) setInventory(value);
-      })
-      .catch(() => {
-        if (mounted) setFailed(true);
-      });
-    return () => {
-      mounted = false;
-    };
+    void load();
+    void loadRelays();
   }, []);
-
+  const saveRelay = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await post("/admin/mail/relays", {
+        ...relayForm,
+        port: Number(relayForm.port),
+        username: relayForm.username || null,
+        password: relayForm.password || null,
+      });
+      setRelayForm((v) => ({ ...v, password: "" }));
+      await loadRelays();
+      notify("Outbound relay saved. Credentials are write only.");
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const assignRelay = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await post("/admin/mail/relay-assignments", assignmentForm);
+      await loadRelays();
+      notify("Sender domain routing saved.");
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const retry = async (id: string) => {
+    setBusy(true);
+    try {
+      await post(`/admin/mail/queue/${id}/retry`);
+      await load();
+      notify("Message scheduled for an immediate retry.");
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const cancel = async (id: string) => {
+    if (!window.confirm("Cancel this queued message for all recipients?"))
+      return;
+    setBusy(true);
+    try {
+      await api(`/admin/mail/queue/${id}`, { method: "DELETE" });
+      await load();
+      notify("Queued message cancelled.");
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <section className="panel">
-      <h3>Mail server inventory</h3>
-      {failed ? (
-        <p role="alert">Could not read the Mailcow inventory.</p>
-      ) : !inventory ? (
-        <p role="status">Loading Mailcow inventory…</p>
-      ) : !inventory.resources ? (
-        <p>Mailcow is not configured for this installation.</p>
-      ) : (
-        <div>
-          <InventoryGroup
-            title="Domains"
-            entries={inventory.resources.domains.map((row) => row.domain_name)}
-          />
-          <InventoryGroup
-            title="Mailboxes"
-            entries={inventory.resources.mailboxes.map((row) => row.username)}
-          />
-          <InventoryGroup
-            title="Aliases listed by Mailcow"
-            entries={inventory.resources.aliases.map((row) =>
-              `${row.address} → ${Array.isArray(row.goto) ? row.goto.join(", ") : row.goto}`
-            )}
-          />
-          <InventoryGroup
-            title="Outbound relays"
-            entries={inventory.resources.relays.map((row) => row.hostname)}
-          />
+    <>
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <h3>Outbound relay routes</h3>
+            <p>
+              Credentials are write only. Local mailbox delivery remains ahead
+              of sender domain relay rules.
+            </p>
+          </div>
+          <Server size={20} />
         </div>
-      )}
-    </section>
+        <form className="settings-body" onSubmit={saveRelay}>
+          <div className="settings-grid">
+            <label>
+              Route name
+              <input
+                required
+                maxLength={64}
+                value={relayForm.name}
+                onChange={(e) =>
+                  setRelayForm({ ...relayForm, name: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Server
+              <input
+                required
+                value={relayForm.address}
+                onChange={(e) =>
+                  setRelayForm({ ...relayForm, address: e.target.value })
+                }
+                placeholder="smtp.example.net"
+              />
+            </label>
+            <label>
+              Port
+              <input
+                required
+                type="number"
+                min="1"
+                max="65535"
+                value={relayForm.port}
+                onChange={(e) =>
+                  setRelayForm({ ...relayForm, port: Number(e.target.value) })
+                }
+              />
+            </label>
+            <label>
+              Username
+              <input
+                autoComplete="off"
+                value={relayForm.username}
+                onChange={(e) =>
+                  setRelayForm({ ...relayForm, username: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Password
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={relayForm.password}
+                onChange={(e) =>
+                  setRelayForm({ ...relayForm, password: e.target.value })
+                }
+                placeholder="Blank preserves the stored password"
+              />
+            </label>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={relayForm.implicit_tls}
+                onChange={(e) =>
+                  setRelayForm({ ...relayForm, implicit_tls: e.target.checked })
+                }
+              />{" "}
+              Implicit TLS
+            </label>
+          </div>
+          <button className="primary" disabled={busy}>
+            {busy ? "Saving…" : "Save relay"}
+          </button>
+        </form>
+        {relays.map((relay) => (
+          <div className="integration-row" key={relay.id}>
+            <div style={{ flex: 1 }}>
+              <strong>{relay.name}</strong>
+              <small>
+                {relay.address}:{relay.port} ·{" "}
+                {relay.authUsername
+                  ? "Authentication enabled"
+                  : "No authentication"}
+              </small>
+            </div>
+            <button
+              className="icon-button"
+              title="Delete relay"
+              onClick={async () => {
+                if (!window.confirm(`Delete relay ${relay.name}?`)) return;
+                try {
+                  await api(`/admin/mail/relays/${relay.id}`, {
+                    method: "DELETE",
+                  });
+                  await loadRelays();
+                } catch (e) {
+                  notify((e as Error).message);
+                }
+              }}
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
+        ))}
+        <form className="settings-body" onSubmit={assignRelay}>
+          <h4>Sender domain routing</h4>
+          <div className="settings-grid">
+            <label>
+              Sender domain
+              <input
+                required
+                value={assignmentForm.domain}
+                onChange={(e) =>
+                  setAssignmentForm({
+                    ...assignmentForm,
+                    domain: e.target.value,
+                  })
+                }
+                placeholder="example.com"
+              />
+            </label>
+            <label>
+              Relay
+              <select
+                required
+                value={assignmentForm.relay}
+                onChange={(e) =>
+                  setAssignmentForm({
+                    ...assignmentForm,
+                    relay: e.target.value,
+                  })
+                }
+              >
+                <option value="" disabled>
+                  Select route
+                </option>
+                {relays.map((r) => (
+                  <option key={r.id} value={r.name}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <button className="secondary" disabled={busy || !relays.length}>
+            Assign sender domain
+          </button>
+        </form>
+        {assignments.map((item) => (
+          <div className="integration-row" key={item.domain}>
+            <div style={{ flex: 1 }}>
+              <strong>{item.domain}</strong>
+              <small>via {item.relay}</small>
+            </div>
+            <button
+              className="icon-button"
+              title="Remove sender domain relay rule"
+              onClick={async () => {
+                try {
+                  await post("/admin/mail/relay-assignments", {
+                    domain: item.domain,
+                    relay: null,
+                  });
+                  await loadRelays();
+                  notify("Sender domain now uses the default outbound route.");
+                } catch (e) {
+                  notify((e as Error).message);
+                }
+              }}
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
+        ))}
+      </section>
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <h3>Stalwart outbound queue</h3>
+            <p>
+              Envelope and retry metadata only. Message content is never shown
+              here.
+            </p>
+          </div>
+          <button
+            className="secondary"
+            onClick={() => void load()}
+            disabled={busy}
+          >
+            <RefreshCw size={15} /> Refresh
+          </button>
+        </div>
+        {!queue.length ? (
+          <Empty
+            title="Queue is clear"
+            text="There are no messages awaiting delivery."
+          />
+        ) : (
+          <div className="integration-list">
+            {queue.map((message) => (
+              <div className="integration-row" key={message.id}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <strong>{message.sender || "(no envelope sender)"}</strong>
+                  <small>
+                    To{" "}
+                    {message.recipients
+                      .map((recipient: any) => {
+                        const state = recipient.status;
+                        return `${recipient.address} (${typeof state === "object" ? state?.["@type"] || "queued" : state})`;
+                      })
+                      .join(", ")}
+                  </small>
+                  <small>
+                    {message.size} bytes · received{" "}
+                    {message.created_at || "unknown"}
+                    {message.next_retry ? ` · retry ${message.next_retry}` : ""}
+                  </small>
+                </div>
+                <button
+                  className="secondary"
+                  onClick={() => void retry(message.id)}
+                  disabled={busy}
+                >
+                  Retry now
+                </button>
+                <button
+                  className="icon-button"
+                  title="Cancel queued message"
+                  onClick={() => void cancel(message.id)}
+                  disabled={busy}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -836,7 +1111,7 @@ export default function Admin({
               <p>
                 {demo
                   ? "These 10 fictional mailboxes show how three domains fit together. Live connections are disabled in sample mode."
-                  : "Create hosted domains and mailboxes here. Postlane provisions them in Mailcow and connects them automatically."}
+                  : "Create hosted domains and mailboxes here. Postlane provisions them in Stalwart and connects them automatically."}
               </p>
             </div>
           </div>
@@ -921,7 +1196,7 @@ export default function Admin({
                       onClick={async () => {
                         if (
                           !window.confirm(
-                            `Delete ${b.email} from Postlane and Mailcow?`,
+                            `Delete ${b.email} from Postlane and Stalwart?`,
                           )
                         )
                           return;
@@ -1154,7 +1429,7 @@ export default function Admin({
                             host={`${d.dns?.dkim_selector || "dkim"}._domainkey.${d.name}`}
                             value={
                               d.dns?.dkim_expected ||
-                              "Generate the DKIM record in Mailcow first"
+                              "Configure DKIM signing in Stalwart first"
                             }
                             current={d.dns?.dkim?.join(" | ") || ""}
                             ok={Boolean(d.dns?.dkim_ok)}
@@ -1512,7 +1787,7 @@ export default function Admin({
               <SpamRules boxes={boxes} notify={notify} />
             </div>
           ) : section === "mail-server" && user.role === "admin" ? (
-            <MailServerSettings />
+            <MailServerPanel notify={notify} />
           ) : section === "audit" ? (
             <div className="panel">
               {records.map((r) => (
@@ -1814,7 +2089,7 @@ export default function Admin({
               </label>
               <p className="help">
                 Hosted accounts are created and connected automatically in
-                Mailcow. Postlane generates and securely stores the mailbox
+                Stalwart. Postlane generates and securely stores the mailbox
                 password. Google and Microsoft require OAuth app credentials
                 configured by your operator.
               </p>

@@ -5,7 +5,6 @@ x-staging-env: &staging-env
   DATABASE_HOST: db
   DATABASE_PASSWORD: ${STAGING_DB_PASSWORD:?Set STAGING_DB_PASSWORD}
   ENCRYPTION_KEY: ${STAGING_ENCRYPTION_KEY:?Set STAGING_ENCRYPTION_KEY}
-  HOSTED_MAIL_ENGINE: stalwart
   MAIL_HOST: mail.stage.example.org
   MAIL_ALLOWED_HOSTS: mail.stage.example.org
   STALWART_API_URL: https://mail.stage.example.org/jmap

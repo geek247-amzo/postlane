@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select, delete, update, func
 from sqlalchemy.orm import Session
 import pyotp
-from . import config, mailcow
+from . import config, stalwart
 from .providers import ProviderError
 from .models import (
     User,
@@ -86,17 +86,17 @@ def installation(p: Principal = Depends(current), db: Session = Depends(get_db))
 @router.get("/api/admin/mail-server/inventory")
 def mail_server_inventory(p: Principal = Depends(current)):
     admin(p)
-    if config.DEMO or not mailcow.configured():
+    if config.DEMO or not os.getenv("STALWART_API_URL") or not config.secret_value("STALWART_API_TOKEN"):
         return {"configured": False, "counts": None, "resources": None}
     try:
-        resources = mailcow.inventory()
+        resources = stalwart.inventory()
         return {
             "configured": True,
             "counts": {name: len(rows) for name, rows in resources.items()},
             "resources": resources,
         }
     except ProviderError as exc:
-        raise HTTPException(502, "Could not read the Mailcow inventory") from exc
+        raise HTTPException(502, "Could not read the Stalwart inventory") from exc
 
 
 @router.get("/api/admin/mailboxes")
