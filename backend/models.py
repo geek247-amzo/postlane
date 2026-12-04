@@ -96,6 +96,7 @@ class Mailbox(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)
     name: Mapped[str] = mapped_column(String(120))
     provider: Mapped[str] = mapped_column(String(20), default="imap")
+    hosted_engine: Mapped[str] = mapped_column(String(20), default="", server_default="")
     color: Mapped[str] = mapped_column(String(20), default="#408978")
     config: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(30), default="not_connected")

@@ -234,6 +234,68 @@ function SpamManager({
     </section>
   );
 }
+function MailboxQuota({ boxId, editable }: { boxId: string; editable: boolean }) {
+  const path = `/mailboxes/${boxId}/quota`;
+  const [limit, setLimit] = useState<number | null | undefined>(undefined);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  function showQuota(limitBytes: number | null) {
+    setLimit(limitBytes);
+    setInput(limitBytes === null ? "" : String(limitBytes / (1024 * 1024)));
+  }
+
+  useEffect(() => {
+    let mounted = true;
+    api<{ limit_bytes: number | null }>(path)
+      .then((quota) => { if (mounted) showQuota(quota.limit_bytes); })
+      .catch((failure: Error) => { if (mounted) setError(failure.message); });
+    return () => { mounted = false; };
+  }, [path]);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      const quota = await api<{ limit_bytes: number | null }>(path, {
+        method: "PUT",
+        body: JSON.stringify({ limit_mib: input === "" ? null : Number(input) }),
+      });
+      showQuota(quota.limit_bytes);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section>
+      <h3>Mailbox storage limit</h3>
+      {error && <p role="alert">{error}</p>}
+      {limit === undefined ? (
+        !error && <p role="status">Loading storage limit…</p>
+      ) : (
+        <>
+          <p>{limit === null ? "Uses the mail server default." : `${limit / (1024 * 1024)} MiB`}</p>
+          {editable && (
+            <form onSubmit={save}>
+              <label>
+                Limit in MiB (leave empty to use the server default)
+                <input type="number" min="1" max="1048576" step="1"
+                  value={input} onChange={(event) => setInput(event.target.value)} />
+              </label>
+              <button className="secondary" disabled={saving}>Save storage limit</button>
+            </form>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function AliasEditor({
   box,
   notify,
@@ -512,6 +574,85 @@ function CatchallEditor({
         </p>
       )}
     </div>
+  );
+}
+
+type MailServerInventory = {
+  configured: boolean;
+  counts: { domains: number; mailboxes: number; aliases: number; relays: number } | null;
+  resources: {
+    domains: { domain_name: string }[];
+    mailboxes: { username: string }[];
+    aliases: { address: string; goto: string | string[] }[];
+    relays: { hostname: string }[];
+  } | null;
+};
+
+function InventoryGroup({ title, entries }: { title: string; entries: string[] }) {
+  return (
+    <details>
+      <summary>{title} ({entries.length})</summary>
+      {entries.length ? (
+        <ul>
+          {entries.map((entry, index) => <li key={index}>{entry}</li>)}
+        </ul>
+      ) : (
+        <p>No entries returned.</p>
+      )}
+    </details>
+  );
+}
+
+function MailServerSettings() {
+  const [inventory, setInventory] = useState<MailServerInventory | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    api("/admin/mail-server/inventory")
+      .then((value) => {
+        if (mounted) setInventory(value);
+      })
+      .catch(() => {
+        if (mounted) setFailed(true);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  return (
+    <section className="panel">
+      <h3>Mail server inventory</h3>
+      {failed ? (
+        <p role="alert">Could not read the Mailcow inventory.</p>
+      ) : !inventory ? (
+        <p role="status">Loading Mailcow inventory…</p>
+      ) : !inventory.resources ? (
+        <p>Mailcow is not configured for this installation.</p>
+      ) : (
+        <div>
+          <InventoryGroup
+            title="Domains"
+            entries={inventory.resources.domains.map((row) => row.domain_name)}
+          />
+          <InventoryGroup
+            title="Mailboxes"
+            entries={inventory.resources.mailboxes.map((row) => row.username)}
+          />
+          <InventoryGroup
+            title="Aliases listed by Mailcow"
+            entries={inventory.resources.aliases.map((row) =>
+              `${row.address} → ${Array.isArray(row.goto) ? row.goto.join(", ") : row.goto}`
+            )}
+          />
+          <InventoryGroup
+            title="Outbound relays"
+            entries={inventory.resources.relays.map((row) => row.hostname)}
+          />
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -1350,6 +1491,14 @@ export default function Admin({
             </button>
             {user.role === "admin" && (
               <button
+                className={section === "mail-server" ? "active" : ""}
+                onClick={() => setSection("mail-server")}
+              >
+                Mail server
+              </button>
+            )}
+            {user.role === "admin" && (
+              <button
                 className={section === "audit" ? "active" : ""}
                 onClick={() => setSection("audit")}
               >
@@ -1362,6 +1511,8 @@ export default function Admin({
               <SpamManager boxes={boxes} notify={notify} />
               <SpamRules boxes={boxes} notify={notify} />
             </div>
+          ) : section === "mail-server" && user.role === "admin" ? (
+            <MailServerSettings />
           ) : section === "audit" ? (
             <div className="panel">
               {records.map((r) => (
@@ -2078,6 +2229,10 @@ export default function Admin({
                   Save settings
                 </button>
               </form>
+              {selected.hosted_engine === "stalwart" && (
+                <MailboxQuota key={selected.id} boxId={selected.id}
+                  editable={user.role === "admin" && selected.can_write} />
+              )}
               {user.role === "admin" && selected.provider === "hosted" && (
                 <AliasEditor box={selected} notify={notify} />
               )}{" "}

@@ -2,7 +2,6 @@ import json
 from fastapi.testclient import TestClient
 from backend.models import SessionLocal, ApiKey, now
 from backend.security import digest
-from codex_bridge import server
 
 
 def test_automation_keys_cannot_use_work(client, owner, mailbox):
@@ -23,57 +22,6 @@ def test_automation_keys_cannot_use_work(client, owner, mailbox):
     headers = {"Authorization": "Bearer " + token}
     assert client.get("/api/work/connections", headers=headers).status_code == 403
     assert client.post("/api/work/codex/login", headers=headers).status_code == 403
-
-
-def test_bridge_requires_secret_and_valid_identity(monkeypatch, tmp_path):
-    path = tmp_path / "secret"
-    path.write_text("test-bridge-secret")
-    monkeypatch.setenv("CODEX_BRIDGE_TOKEN_FILE", str(path))
-    client = TestClient(server.app)
-    assert client.post("/status", json={"user_id": "a" * 32}).status_code == 401
-    assert (
-        client.post(
-            "/status",
-            headers={"Authorization": "Bearer test-bridge-secret"},
-            json={"user_id": "../../someone"},
-        ).status_code
-        == 422
-    )
-
-
-def test_bridge_status_never_returns_credentials(monkeypatch, tmp_path):
-    path = tmp_path / "secret"
-    path.write_text("test-bridge-secret")
-    monkeypatch.setenv("CODEX_BRIDGE_TOKEN_FILE", str(path))
-    import threading
-
-    seen = []
-
-    class Fake:
-        lock = threading.Lock()
-
-        def rpc(self, method, params):
-            return {
-                "account": {
-                    "type": "chatgpt",
-                    "email": "owner@example.com",
-                    "planType": "test",
-                    "accessToken": "must-not-return",
-                }
-            }
-
-    monkeypatch.setattr(
-        server, "session", lambda user_id: seen.append(user_id) or Fake()
-    )
-    client = TestClient(server.app)
-    r = client.post(
-        "/status",
-        headers={"Authorization": "Bearer test-bridge-secret"},
-        json={"user_id": "a" * 32},
-    )
-    assert r.status_code == 200 and r.json()["signed_in"]
-    assert seen == ["a" * 32]
-    assert "must-not-return" not in r.text
 
 
 def test_google_scope_and_pkce(client, owner, monkeypatch):

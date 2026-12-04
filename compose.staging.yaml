@@ -1,0 +1,88 @@
+# Private rehearsal stack. Use fresh credentials and synthetic data only.
+x-staging-env: &staging-env
+  APP_ENV: test
+  APP_URL: http://127.0.0.1:8000
+  DATABASE_HOST: db
+  DATABASE_PASSWORD: ${STAGING_DB_PASSWORD:?Set STAGING_DB_PASSWORD}
+  ENCRYPTION_KEY: ${STAGING_ENCRYPTION_KEY:?Set STAGING_ENCRYPTION_KEY}
+  HOSTED_MAIL_ENGINE: stalwart
+  MAIL_HOST: mail.stage.example.org
+  MAIL_ALLOWED_HOSTS: mail.stage.example.org
+  STALWART_API_URL: https://mail.stage.example.org/jmap
+  STALWART_API_TOKEN_FILE: /app/data/stalwart-token
+  STALWART_CA_FILE: /app/data/stalwart-ca.pem
+  SSL_CERT_FILE: /app/data/stalwart-ca.pem
+
+services:
+  app:
+    build: .
+    init: true
+    environment:
+      <<: *staging-env
+      BOOTSTRAP_TOKEN: ${STAGING_BOOTSTRAP_TOKEN:?Set STAGING_BOOTSTRAP_TOKEN}
+    networks: [private]
+    volumes: [app-data:/app/data]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 320m
+
+  worker:
+    build: .
+    init: true
+    command: [python, -m, backend.worker]
+    environment: *staging-env
+    networks: [private]
+    volumes: [app-data:/app/data]
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -m, backend.runtime]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+    mem_limit: 256m
+
+  db:
+    image: postgres:17.11-bookworm
+    environment:
+      POSTGRES_DB: postlane
+      POSTGRES_USER: postlane
+      POSTGRES_PASSWORD: ${STAGING_DB_PASSWORD:?Set STAGING_DB_PASSWORD}
+    networks: [private]
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postlane, -d, postlane]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    mem_limit: 256m
+
+  stalwart:
+    image: stalwartlabs/stalwart:v0.16.22
+    init: true
+    environment:
+      STALWART_PUBLIC_URL: https://mail.stage.example.org
+    networks:
+      private:
+        aliases: [mail.stage.example.org]
+    volumes:
+      - stalwart-config:/etc/stalwart
+      - stalwart-data:/var/lib/stalwart
+    mem_limit: 384m
+
+volumes:
+  app-data:
+  pg-data:
+  stalwart-config:
+  stalwart-data:
+
+networks:
+  private:
+    internal: true

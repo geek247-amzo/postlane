@@ -3,7 +3,8 @@ import time
 import hashlib
 import hmac
 import pytest
-from backend import stalwart
+from sqlalchemy import delete
+from backend import config, mailcow, stalwart
 from backend.models import *
 from examples.verify_webhook import verify_event
 
@@ -24,6 +25,131 @@ def test_webhook_signature_and_replay_window():
         verify_event(body + b" ", timestamp, signature, "secret")
     with pytest.raises(ValueError):
         verify_event(body, "1", signature, "secret")
+
+
+def test_stalwart_creates_regular_mailbox_without_updating_accounts(monkeypatch):
+    monkeypatch.setattr(stalwart, "find_domain", lambda name: "domain1")
+    requests = []
+
+    def call(method, args):
+        requests.append((method, args))
+        return {"created": {"mailbox": {"id": "mailbox1"}}}
+
+    monkeypatch.setattr(stalwart, "call", call)
+    assert stalwart.create_mailbox("hello@example.com", "Hello", "test-password") == "mailbox1"
+    [(method, args)] = requests
+    assert method == "x:Account/set"
+    assert set(args) == {"create"}
+    account = args["create"]["mailbox"]
+    assert account["domainId"] == "domain1"
+    assert account["name"] == "hello"
+    assert account["roles"] == {"@type": "User"}
+    assert account["credentials"]["0"]["secret"] == "test-password"
+
+    monkeypatch.setattr(stalwart, "call", lambda *_: {})
+    with pytest.raises(stalwart.ProviderError, match="did not confirm"):
+        stalwart.create_mailbox("hello@example.com", "Hello", "test-password")
+
+
+def test_hosted_mailbox_can_opt_into_stalwart_without_using_mailcow(
+    client, owner, monkeypatch
+):
+    monkeypatch.setattr(config, "HOSTED_MAIL_ENGINE", "stalwart")
+    calls = []
+    monkeypatch.setattr(stalwart, "create_mailbox", lambda *args: calls.append(args))
+    monkeypatch.setattr(mailcow, "configured", lambda: True)
+
+    def reject_mailcow(*args):
+        pytest.fail("A Stalwart-hosted mailbox must never be changed in Mailcow")
+
+    monkeypatch.setattr(mailcow, "ensure_domain", reject_mailcow)
+    monkeypatch.setattr(mailcow, "delete_mailbox", reject_mailcow)
+    with SessionLocal() as db:
+        db.add(Domain(name="example.com", verified=True))
+        db.commit()
+
+    data = {
+        "email": "hosted@example.com", "name": "Hosted", "provider": "hosted",
+        "password": "temporary-test-password",
+    }
+    response = client.post("/api/mailboxes", json=data)
+    assert response.status_code == 201
+    mailbox_id = response.json()["id"]
+    assert calls == [("hosted@example.com", "Hosted", data["password"])]
+    assert client.post("/api/mailboxes", json=data).status_code == 409
+    assert len(calls) == 1
+    with SessionLocal() as db:
+        assert db.get(Mailbox, mailbox_id).hosted_engine == "stalwart"
+    monkeypatch.setattr(config, "HOSTED_MAIL_ENGINE", "mailcow")
+    assert client.delete(f"/api/mailboxes/{mailbox_id}").status_code == 409
+
+
+def test_catchall_settings_use_stalwart_for_stalwart_hosted_destination(
+    client, mailbox, monkeypatch
+):
+    monkeypatch.setattr(config, "HOSTED_MAIL_ENGINE", "stalwart")
+    monkeypatch.setattr(stalwart, "find_domain", lambda _: "domain1")
+    monkeypatch.setattr(stalwart, "find_account", lambda _: ("account1", None))
+    state = {"catchAllAddress": None}
+
+    def call(method, args):
+        if method == "x:Domain/get":
+            return {"list": [{"id": "domain1", **state}]}
+        assert method == "x:Domain/set"
+        state.update(args["update"]["domain1"])
+        return {"updated": {"domain1": None}}
+
+    monkeypatch.setattr(stalwart, "call", call)
+    with SessionLocal() as db:
+        box = db.get(Mailbox, mailbox["id"])
+        box.provider = "hosted"
+        domain = Domain(name="example.com", verified=True)
+        db.add(domain)
+        db.flush()
+        path = f"/api/domains/{domain.id}/catchall"
+        db.commit()
+
+    data = {"destination": "hello@example.com"}
+    assert client.put(path, json=data).status_code == 422
+    with SessionLocal() as db:
+        db.get(Mailbox, mailbox["id"]).hosted_engine = "stalwart"
+        db.commit()
+    assert client.put(path, json=data).json()["active"] is True
+    assert client.get(path).json()["destination"] == data["destination"]
+    assert client.delete(path).status_code == 200
+    assert client.get(path).json()["active"] is False
+
+
+def test_hosted_quota_is_readable_with_a_grant_and_writable_only_by_admin(
+    client, owner, mailbox, monkeypatch
+):
+    with SessionLocal() as db:
+        box = db.get(Mailbox, mailbox["id"])
+        box.provider = "hosted"
+        box.hosted_engine = "stalwart"
+        db.commit()
+    quota = {"value": None}
+    monkeypatch.setattr(stalwart, "mailbox_quota", lambda _: quota["value"])
+
+    def set_quota(address, value):
+        assert address == "hello@example.com"
+        quota["value"] = value
+        return value
+
+    monkeypatch.setattr(stalwart, "set_mailbox_quota", set_quota)
+    path = f"/api/mailboxes/{mailbox['id']}/quota"
+    assert client.get(path).json() == {"limit_bytes": None}
+    assert client.put(path, json={"limit_mib": 0}).status_code == 422
+    assert client.put(path, json={"limit_mib": 3072}).json() == {"limit_bytes": 3 * 1024**3}
+    with SessionLocal() as db:
+        db.get(User, owner["id"]).role = "member"
+        db.commit()
+    assert client.get(path).json() == {"limit_bytes": 3 * 1024**3}
+    assert client.put(path, json={"limit_mib": None}).status_code == 403
+    with SessionLocal() as db:
+        db.execute(delete(Grant).where(Grant.user_id == owner["id"]))
+        db.commit()
+    assert client.get(path).status_code == 404
 
 
 def test_alias_update_preserves_existing_aliases_and_uses_state(monkeypatch):

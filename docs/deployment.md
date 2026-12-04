@@ -2,7 +2,7 @@
 
 Created by CloudMonkey. See the [agent setup runbook](agent-setup.md), [security baseline](../SECURITY.md) and [acceptance checklist](release-checklist.md).
 
-The configuration generator writes core secrets to the protected secrets/ directory for read-only Compose mounts; optional provider credentials use container environment variables. For an existing .env without secret files, run `python3 scripts/sync_secrets.py`. It refuses to replace an existing value. Both storage forms remain accessible to host administrators. For the optional Stalwart management connection, the Compose network aliases MAIL_HOST to Stalwart internally. Configure a trusted certificate on its HTTPS listener and set STALWART_API_URL to `https://mail.example.com/api`, using your actual MAIL_HOST. Public port 443 remains assigned to the application gateway.
+The configuration generator writes core secrets to the protected secrets/ directory for read-only Compose mounts; optional provider credentials use container environment variables. For an existing .env without secret files, run `python3 scripts/sync_secrets.py`. It refuses to replace an existing value. Both storage forms remain accessible to host administrators. For the optional Stalwart management connection, the Compose network aliases MAIL_HOST to Stalwart internally. Configure a trusted certificate on its HTTPS listener and set STALWART_API_URL to `https://mail.example.com/jmap`, using your actual MAIL_HOST. Public port 443 remains assigned to the application gateway.
 
 This is an initial implementation for 3 domains and 10 mailboxes. The application build and API tests run locally. Docker startup, PostgreSQL integration, Stalwart administration, OAuth consent, and real email delivery still require validation on the target server. Do not import production mail until the installation checks below pass.
 
@@ -40,7 +40,7 @@ Open `http://127.0.0.1:8080` locally, then complete the wizard. For ongoing HTTP
 
 Configure Stalwart's mail TLS certificate using DNS-01 ACME or a certificate installed by your operator. Caddy owns public port 443 for the workspace, so Stalwart TLS-ALPN validation cannot independently use that port with this layout. Caddy's application certificate does not automatically provision SMTP/IMAP TLS.
 
-In Stalwart, create your domains, mailbox accounts, quotas, spam policy, and domain signing keys. Configure authenticated submission, reject unauthorized relay, and keep unused protocols disabled. The application currently connects to existing mail-server accounts; it does not automatically run Stalwart's setup wizard or create server accounts.
+In Stalwart, create your domains and configure quotas, spam policy, domain signing keys and authenticated submission. Reject unauthorized relay and keep unused protocols disabled. For an isolated staging installation, set `HOSTED_MAIL_ENGINE=stalwart` and leave Mailcow management credentials unset. Configure the trusted Stalwart JMAP endpoint and grant `sysAccountCreate` in addition to the domain lookup permissions. Postlane can then create a regular account when an admin adds a hosted mailbox for a verified Postlane domain that already exists in Stalwart. Keep the default `mailcow` for existing installations. Stalwart-hosted mailbox deletion is unavailable from Postlane during this stage.
 
 For each domain, configure and verify:
 
@@ -69,7 +69,7 @@ The current sync imports up to the most recent 100 messages per configured IMAP 
 
 ## 4. Hosted receiving aliases
 
-Set `STALWART_API_URL` to the full trusted HTTPS management endpoint ending in `/api` and `STALWART_API_TOKEN` to a restricted Stalwart credential. Required management permissions: `sysDomainQuery`, `sysDomainGet`, `sysAccountQuery`, `sysAccountGet`, and `sysAccountUpdate`. Keep this credential on the server; never put it in a browser or n8n workflow. Supply only the minimum permissions your Stalwart deployment supports for this operation.
+Set `STALWART_API_URL` to the full trusted HTTPS JMAP endpoint ending in `/jmap` and `STALWART_API_TOKEN` to a restricted Stalwart credential. Required management permissions: `sysDomainQuery`, `sysDomainGet`, `sysAccountQuery`, `sysAccountGet`, and `sysAccountUpdate`. Keep this credential on the server; never put it in a browser or n8n workflow. Supply only the minimum permissions your Stalwart deployment supports for this operation.
 
 Use **Mailbox settings → Receiving aliases** to list, add, and remove aliases on the actual Stalwart account. The alias domain must already exist in Stalwart and be verified in Postlane. Changes use JMAP state preconditions to avoid silently overwriting another administrator's update. This adapter follows the [Stalwart Account API](https://stalw.art/docs/ref/object/account/); it has not been tested against a live server in this environment.
 

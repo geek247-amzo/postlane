@@ -10,6 +10,23 @@ def configured():
     return bool(config.MAILCOW_API_URL and config.MAILCOW_API_KEY)
 
 
+def inventory():
+    resources = {}
+    for label, resource, fields in (
+        ("domains", "domain", ("domain_name", "active")),
+        ("mailboxes", "mailbox", ("username", "active", "quota", "quota_used")),
+        ("aliases", "alias", ("address", "goto", "active")),
+        ("relays", "relayhost", ("hostname", "active")),
+    ):
+        rows = _call("GET", f"/api/v1/get/{resource}/all")
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise ProviderError("Mailcow returned an unexpected inventory response")
+        resources[label] = [
+            {field: row[field] for field in fields if field in row} for row in rows
+        ]
+    return resources
+
+
 def _call(method, path, payload=None):
     if not configured():
         raise ProviderError("Mailcow provisioning is not configured")
