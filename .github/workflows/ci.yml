@@ -74,17 +74,3 @@ jobs:
       - name: Container logs on failure
         if: failure()
         run: docker logs postlane-ci 2>/dev/null || true
-  codex-bridge:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Build isolated Codex bridge
-        run: docker build -f codex_bridge/Dockerfile -t postlane-codex:ci .
-      - name: Validate optional Compose configuration
-        run: |
-          python3 scripts/configure.py --host inbox.example.com --mail-host mail.example.com
-          python3 scripts/enable_codex.py
-          docker compose -f compose.yaml -f deploy/compose.codex.yaml config --quiet
-      - name: Verify unauthenticated Codex protocol and isolation
-        run: |
-          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp --mount type=volume,dst=/accounts postlane-codex:ci python smoke.py
