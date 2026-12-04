@@ -2071,6 +2071,10 @@ export default function Admin({
                 <input name="email" type="email" required />
               </label>
               <label>
+                Mailbox password
+                <input name="password" type="password" autoComplete="new-password" />
+              </label>
+              <label>
                 Management type
                 <select name="management_mode" defaultValue="human">
                   <option value="human">Human-managed mailbox</option>
@@ -2089,9 +2093,13 @@ export default function Admin({
               </label>
               <p className="help">
                 Hosted accounts are created and connected automatically in
-                Stalwart. Postlane generates and securely stores the mailbox
-                password. Google and Microsoft require OAuth app credentials
-                configured by your operator.
+                Stalwart. Enter a password you can provide to the mailbox user,
+                or leave it blank to generate a private random password.
+                Linking an existing Stalwart account updates its password to
+                this value. Postlane stores it encrypted; generated passwords
+                are not displayed, so enter a known password if the mailbox
+                must also sign in from another mail app. Google and Microsoft
+                require OAuth app credentials configured by your operator.
               </p>
               <button className="primary" disabled={working || demo}>
                 Add mailbox

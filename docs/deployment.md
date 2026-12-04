@@ -53,7 +53,7 @@ Only publish AAAA if IPv6 delivery and reverse DNS actually work. Test receiving
 
 ## 3. Connect Postlane mailboxes
 
-Add each domain in Postlane and publish its `_postlane` TXT ownership record. Postlane creates that domain in Stalwart and the worker periodically reconciles configured Postlane domains to Stalwart. Use **Check DNS** to verify ownership, mail routing and DKIM. Add a hosted mailbox; Postlane creates its Stalwart account and stores the generated connection credentials encrypted in the Postlane database. Use the mail server's trusted certificate hostname; include it in `MAIL_ALLOWED_HOSTS`. Restart the app and worker after configuration changes.
+Add each domain in Postlane and publish its `_postlane` TXT ownership record. Postlane creates that domain in Stalwart and the worker periodically reconciles configured Postlane domains to Stalwart. Use **Check DNS** to verify ownership, mail routing and DKIM. Add a hosted mailbox; Postlane creates its Stalwart account and stores the connection credentials encrypted in the Postlane database. When linking an already migrated Stalwart account, Postlane sets its password to the value entered in the form, or to a generated random value if left blank. Generated passwords are not displayed; enter a known password if the owner must also sign in through another mail client. Use the mail server's trusted certificate hostname; include it in `MAIL_ALLOWED_HOSTS`. Restart the app and worker after configuration changes.
 
 For Google and Microsoft, register OAuth applications with this exact callback:
 

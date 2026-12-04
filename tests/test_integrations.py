@@ -52,6 +52,23 @@ def test_stalwart_creates_regular_mailbox_without_updating_accounts(monkeypatch)
         stalwart.ensure_mailbox("hello@example.com", "Hello", "test-password")
 
 
+def test_stalwart_links_existing_mailbox_with_postlane_connection_credential(monkeypatch):
+    monkeypatch.setattr(stalwart, "ensure_domain", lambda _: "domain1")
+    monkeypatch.setattr(stalwart, "find_account", lambda _: ({"id": "existing1"}, None))
+    requests = []
+
+    def call(method, args):
+        requests.append((method, args))
+        return {"updated": {"existing1": None}}
+
+    monkeypatch.setattr(stalwart, "call", call)
+    assert stalwart.ensure_mailbox("migrated@example.com", "Migrated", "new-secret") == "existing1"
+    assert requests == [(
+        "x:Account/set",
+        {"update": {"existing1": {"credentials/0/secret": "new-secret"}}},
+    )]
+
+
 def test_hosted_mailbox_uses_stalwart_and_deletes_stalwart_account(
     client, owner, monkeypatch
 ):

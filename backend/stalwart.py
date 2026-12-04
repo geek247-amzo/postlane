@@ -172,6 +172,11 @@ def ensure_mailbox(email, name, password, quota_bytes=3221225472):
     domain_id = ensure_domain(domain)
     try:
         account, _ = find_account(f"{local}@{domain}")
+        result = call("x:Account/set", {
+            "update": {account["id"]: {"credentials/0/secret": password}},
+        })
+        if account["id"] not in (result.get("updated") or {}):
+            raise ProviderError("Stalwart did not confirm mailbox credential setup")
         return account["id"]
     except ProviderError as ex:
         if "Hosted account not found" not in str(ex):
