@@ -52,6 +52,7 @@ docker compose ps
 printf '\nBefore using mail, complete the Stalwart setup over an SSH tunnel:\n'
 printf '  ssh -L 8080:127.0.0.1:8080 <your-ubuntu-user>@<server-ip>\n'
 printf 'Then open http://127.0.0.1:8080 and follow the Stalwart setup wizard.\n'
+printf 'Create a restricted Stalwart management token, set STALWART_API_TOKEN in %s/.env, then run: cd %s && docker compose up -d --force-recreate app worker\n' "$INSTALL_DIR" "$INSTALL_DIR"
 printf 'Point %s to this server; configure mail DNS, reverse DNS and trusted mail TLS before accepting mail.\n' "$MAIL_HOST"
 printf 'Open https://%s for Postlane first-run setup. Read BOOTSTRAP_TOKEN locally with: sudo grep ^BOOTSTRAP_TOKEN= %s/.env\n' "$APP_HOST" "$INSTALL_DIR"
 printf '\nInstall path: %s\n' "$INSTALL_DIR"
