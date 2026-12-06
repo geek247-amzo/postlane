@@ -8,7 +8,8 @@ Created by CloudMonkey. Values marked configured in Settings have not necessaril
 | External IMAP/SMTP | Exact allowlisted hostnames, TLS ports and account credentials  | Sync recent mail, change read state, send, revoke credentials and observe failure |
 | Gmail              | GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET                         | Consent, bounded sync, send, token refresh and revocation                         |
 | Microsoft          | MICROSOFT_CLIENT_ID / MICROSOFT_CLIENT_SECRET                   | Organizational consent, sync/send, refresh and revoked consent                    |
-| Receiving aliases  | STALWART_API_URL / STALWART_API_TOKEN                           | Create/list/remove alias, actual delivery, unauthorized domain denied             |
+| Hosted Stalwart    | Settings → Mail server or STALWART_API_URL / STALWART_API_TOKEN | Management key verified and encrypted; provisioning and delivery checks          |
+| Receiving aliases  | Stalwart management access                                      | Create/list/remove alias, actual delivery, unauthorized domain denied             |
 | External AI        | AI_BASE_URL / AI_API_KEY / AI_MODEL and mailbox opt-in          | Disabled mailbox denied; selected-message draft; approval required after edits    |
 | n8n API            | Mailbox-scoped expiring bearer key                              | Invoice labeling works; unrelated mailbox and sending denied                      |
 | Webhooks           | Exact WEBHOOK_ALLOWED_ORIGINS; optional WEBHOOK_PRIVATE_ORIGINS | Valid signature accepted, bad/stale rejected, retries deduplicated                |
@@ -29,7 +30,7 @@ For Gmail inside Work, connect the Gmail account as a mailbox first, sync it, en
 
 Use the pinned Stalwart v0.16.27 JMAP API, with an HTTPS endpoint ending `/jmap`. The Compose MAIL_HOST network alias routes app/worker connections directly to Stalwart while retaining certificate hostname verification. Its HTTPS listener needs a trusted certificate. Public port 443 belongs to the application gateway; public JMAP discovery is not routed by this deployment.
 
-The management credential needs `sysDomainQuery`, `sysDomainGet`, `sysAccountQuery`, `sysAccountGet`, and `sysAccountUpdate`. Restrict further where your server supports it. Account update permission is powerful: store the token only on the host. The adapter exposes receiving-alias changes, never an arbitrary management proxy. Domains must exist in Stalwart and be verified in Postlane. See [Stalwart Account API](https://stalw.art/docs/ref/object/account/).
+The management credential needs the required Stalwart domain and account permissions for the enabled Postlane features. Restrict it to the least privilege supported by your server. The adapter exposes specific management operations, never an arbitrary management proxy. Dashboard-entered credentials are encrypted in Postlane's database; environment-managed credentials remain on the host. Domains must exist in Stalwart and be verified in Postlane. See [Stalwart Account API](https://stalw.art/docs/ref/object/account/).
 
 ## n8n and AI
 

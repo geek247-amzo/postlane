@@ -11,7 +11,7 @@ Postlane's self-hosted Compose profile uses Stalwart as its only integrated mail
 
 ## What still needs an operator-run migration
 
-The public installer currently starts Stalwart in bootstrap mode, but still requires separate Stalwart setup, creation of a restricted management credential, mail DNS, and mail TLS configuration. It does not yet provide one Postlane wizard that completes every Stalwart, DNS, TLS, and account setup step.
+The public installer currently starts Stalwart in bootstrap mode, but still requires separate Stalwart setup and manual creation of a restricted management key. Postlane can validate and store that key from **Settings → Mail server**, so no `.env` edit or container recreation is needed. Mail DNS and mail TLS still require operator configuration. It does not yet provide one Postlane wizard that completes every Stalwart bootstrap, DNS, TLS, and account setup step.
 
 There is no Mailcow-to-Stalwart data migration command in this repository. Before cutover, an operator must separately migrate mailbox messages and folders, reconcile accounts and aliases, and run a final delta sync. Keep source mailbox data available until the new server passes the acceptance checks. Do not infer data migration success from Postlane's recent-message cache.
 
@@ -31,7 +31,7 @@ Compose pins Stalwart 0.16.27 for the migration-compatible rehearsal path. Stalw
 
 ## Remaining product work
 
-- Replace the separate Stalwart bootstrap/token steps with an authenticated Postlane provisioning flow that never gives the web application unrestricted host or mail-server administrator access.
+- Automate Stalwart bootstrap and least-privilege management-key creation without giving the web application unrestricted host or mail-server administrator access.
 - Validate the management adapter against the selected Stalwart release and preserve a tested migration path for existing stores.
 - Add an operator-guided Mailcow import/delta-sync workflow or a supported external migration procedure with machine-checkable reconciliation.
 - Finish live delivery, restore, backup, and rollback rehearsals for each production installation before changing MX or removing Mailcow.

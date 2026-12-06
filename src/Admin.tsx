@@ -581,6 +581,9 @@ function MailServerPanel({ notify }: { notify: (s: string) => void }) {
   const [queue, setQueue] = useState<any[]>([]);
   const [relays, setRelays] = useState<any[]>([]);
   const [assignments, setAssignments] = useState<any[]>([]);
+  const [connection, setConnection] = useState<any>(null);
+  const [apiUrl, setApiUrl] = useState("https://mail.example.com/jmap");
+  const [apiToken, setApiToken] = useState("");
   const [relayForm, setRelayForm] = useState({
     name: "",
     address: "",
@@ -609,15 +612,42 @@ function MailServerPanel({ notify }: { notify: (s: string) => void }) {
   };
   const load = async () => {
     try {
+      const status = await api<any>("/admin/mail-server/config");
+      setConnection(status);
+      if (status.url) setApiUrl(status.url);
+      if (!status.configured) {
+        setQueue([]);
+        setRelays([]);
+        setAssignments([]);
+        return;
+      }
       setQueue(await api("/admin/mail/queue"));
+      await loadRelays();
     } catch (e) {
       notify((e as Error).message);
     }
   };
   useEffect(() => {
     void load();
-    void loadRelays();
   }, []);
+  const connect = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const saved = await api<any>("/admin/mail-server/config", {
+        method: "PUT",
+        body: JSON.stringify({ url: apiUrl, token: apiToken }),
+      });
+      setConnection(saved);
+      setApiToken("");
+      await load();
+      notify("Stalwart connection verified and saved encrypted.");
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const saveRelay = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
@@ -678,6 +708,68 @@ function MailServerPanel({ notify }: { notify: (s: string) => void }) {
   };
   return (
     <>
+      <section className="panel">
+        <div className="panel-heading">
+          <div>
+            <h3>Stalwart connection</h3>
+            <p>
+              Connect after completing Stalwart's initial setup. Postlane
+              checks the restricted key and stores it encrypted.
+            </p>
+          </div>
+          <Server size={20} />
+        </div>
+        <form className="settings-body" onSubmit={connect}>
+          <label>
+            Stalwart JMAP URL
+            <input
+              type="url"
+              required
+              value={apiUrl}
+              onChange={(e) => setApiUrl(e.target.value)}
+              placeholder="https://mail.example.com/jmap"
+              disabled={connection?.source === "environment"}
+            />
+          </label>
+          <label>
+            Restricted management API key
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={apiToken}
+              onChange={(e) => setApiToken(e.target.value)}
+              placeholder={
+                connection?.source === "dashboard"
+                  ? "Saved key stays hidden; enter a new key to rotate"
+                  : "API key is never displayed after saving"
+              }
+              disabled={connection?.source === "environment"}
+            />
+          </label>
+          {connection?.configured && (
+            <div className="environment-row">
+              <span>Connection</span>
+              <strong>
+                {connection.source === "environment"
+                  ? "Configured by server operator"
+                  : "Connected · encrypted in Postlane"}
+              </strong>
+            </div>
+          )}
+          {connection?.source === "environment" ? (
+            <p className="help">
+              This installation is managed through protected server
+              environment settings.
+            </p>
+          ) : (
+            <button className="primary" disabled={busy}>
+              {busy ? "Checking…" : "Verify and save connection"}
+            </button>
+          )}
+        </form>
+      </section>
+      {connection?.configured ? (
+        <>
       <section className="panel">
         <div className="panel-heading">
           <div>
@@ -927,6 +1019,16 @@ function MailServerPanel({ notify }: { notify: (s: string) => void }) {
           </div>
         )}
       </section>
+        </>
+      ) : (
+        <section className="panel">
+          <p className="help">
+            {connection
+              ? "Finish Stalwart's initial bootstrap, then connect it above. Queue and relay controls will appear after verification."
+              : "Checking Stalwart connection…"}
+          </p>
+        </section>
+      )}
     </>
   );
 }

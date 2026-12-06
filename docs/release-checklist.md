@@ -7,6 +7,7 @@ Created by CloudMonkey. Copy this checklist into the customer's private operatio
 - [ ] Fresh Ubuntu Compose boot succeeds; app/database/worker health pass after restart.
 - [ ] Host firewall externally probed; admin/database/API ports inaccessible publicly.
 - [ ] Fresh secrets, protected .env, encrypted storage, supported host patches, restricted SSH.
+- [ ] Stalwart management credential verifies from Postlane and is stored encrypted; no credential is returned to the browser after saving.
 - [ ] HTTPS and mail TLS trusted; renewal tested; DNS/MX/PTR/SPF/DKIM/DMARC checked.
 - [ ] Owner MFA works; restricted user/mailbox grants and revoked tokens deny access.
 - [ ] Three domains and ten intended mailboxes provisioned; quotas and abuse controls set.

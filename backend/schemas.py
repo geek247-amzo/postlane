@@ -54,6 +54,11 @@ class MailboxQuotaInput(Input):
     limit_mib: int | None = Field(ge=1, le=1048576)
 
 
+class StalwartConnectInput(Input):
+    url: str = Field(min_length=12, max_length=2048)
+    token: str = Field(default="", max_length=4096)
+
+
 class MailboxInput(Input):
     email: EmailStr
     name: str = Field(min_length=1, max_length=120)

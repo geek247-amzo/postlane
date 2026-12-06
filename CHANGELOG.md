@@ -7,6 +7,7 @@
 - Remove Mailcow runtime integration and replace its administrator inventory with a sanitized Stalwart inventory.
 - Pin the migration rehearsal image to Stalwart 0.16.27 and align receiving-alias mutations with indexed JMAP patch semantics.
 - Correct the documented management endpoint and clarify which hosted-mail provisioning steps still require an operator.
+- Add an administrator Mail server screen that verifies a restricted Stalwart JMAP key and stores it encrypted in PostgreSQL.
 
 ## 0.3.0 — 2026-11-20
 

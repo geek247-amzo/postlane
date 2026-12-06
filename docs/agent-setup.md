@@ -22,7 +22,7 @@ Start `docker compose --profile mail up -d stalwart`. Follow the pinned Stalwart
 
 Configure MX, A/PTR, SPF, DKIM and DMARC. Validate IPv6 before publishing AAAA. Mail TLS requires DNS-01 or operator-installed certificates; Caddy's app certificate is separate. Use the same MAIL_HOST as the certificate name and the Compose network alias, so app/worker can reach the mail server internally while validating TLS. Verify the listener inside Stalwart matches ports in compose.yaml.
 
-Add domains in Postlane, publish ownership TXT records, and verify them. Connect hosted accounts with IMAP/SMTP credentials and the allowlisted MAIL_HOST. Set the trusted internal management endpoint `https://mail.example.com/jmap` and a restricted Stalwart token. Recreate app and worker after .env changes. Confirm hosted mailbox provisioning and aliases in Stalwart itself and by receiving a test message.
+Add domains in Postlane, publish ownership TXT records, and verify them. Connect hosted accounts with IMAP/SMTP credentials and the allowlisted MAIL_HOST. In **Settings → Mail server**, set the trusted HTTPS management endpoint `https://mail.example.com/jmap` and restricted Stalwart key; Postlane validates and encrypts the key. Alternatively, set `STALWART_API_URL` and `STALWART_API_TOKEN` in `.env`, then recreate app and worker. Confirm hosted mailbox provisioning and aliases in Stalwart itself and by receiving a test message.
 
 ## 5. Connect existing providers and automation
 
