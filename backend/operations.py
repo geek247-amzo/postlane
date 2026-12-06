@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select, delete, update, func
 from sqlalchemy.orm import Session
 import pyotp
-from . import config, stalwart
+from . import config, stalwart, mail_settings
 from .providers import ProviderError
 from .models import (
     User,
@@ -19,7 +19,7 @@ from .models import (
     get_db,
     audit,
 )
-from .schemas import PasswordChangeInput, UserStateInput
+from .schemas import PasswordChangeInput, UserStateInput, StalwartConnectInput
 from .security import (
     current,
     Principal,
@@ -75,7 +75,7 @@ def installation(p: Principal = Depends(current), db: Session = Depends(get_db))
             "gmail": configured("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"),
             "microsoft": configured("MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"),
             "ai": configured("AI_BASE_URL", "AI_API_KEY", "AI_MODEL"),
-            "aliases": configured("STALWART_API_URL", "STALWART_API_TOKEN"),
+            "aliases": stalwart.management_status()["configured"],
             "webhooks": bool(os.getenv("WEBHOOK_ALLOWED_ORIGINS")),
             "imap": bool(os.getenv("MAIL_ALLOWED_HOSTS")),
         },
@@ -86,7 +86,7 @@ def installation(p: Principal = Depends(current), db: Session = Depends(get_db))
 @router.get("/api/admin/mail-server/inventory")
 def mail_server_inventory(p: Principal = Depends(current)):
     admin(p)
-    if config.DEMO or not os.getenv("STALWART_API_URL") or not config.secret_value("STALWART_API_TOKEN"):
+    if config.DEMO or not stalwart.management_status()["configured"]:
         return {"configured": False, "counts": None, "resources": None}
     try:
         resources = stalwart.inventory()
@@ -97,6 +97,57 @@ def mail_server_inventory(p: Principal = Depends(current)):
         }
     except ProviderError as exc:
         raise HTTPException(502, "Could not read the Stalwart inventory") from exc
+
+
+@router.get("/api/admin/mail-server/config")
+def mail_server_config(p: Principal = Depends(current)):
+    admin(p)
+    if config.DEMO:
+        return {"configured": False, "source": "none", "url": ""}
+    return stalwart.management_status()
+
+
+@router.put("/api/admin/mail-server/config")
+def connect_mail_server(
+    data: StalwartConnectInput,
+    p: Principal = Depends(current),
+    db: Session = Depends(get_db),
+):
+    admin(p)
+    if config.DEMO:
+        raise HTTPException(409, "Mail server setup is disabled in the sample workspace")
+    _, current_token, source = mail_settings.load(db)
+    if source == "environment":
+        raise HTTPException(
+            409,
+            "Mail server credentials are managed by the server environment",
+        )
+    url = data.url.strip().rstrip("/")
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(url)
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or parts.username
+        or parts.password
+        or parts.query
+        or parts.fragment
+        or not parts.path.rstrip("/").endswith("/jmap")
+    ):
+        raise HTTPException(422, "Enter a trusted HTTPS Stalwart JMAP URL ending in /jmap")
+    token = data.token.strip() or (current_token if source == "dashboard" else "")
+    if not token:
+        raise HTTPException(422, "Enter the restricted Stalwart management API key")
+    try:
+        stalwart.call(
+            "x:Domain/query", {"limit": 1}, url=url, token=token
+        )
+    except ProviderError as ex:
+        raise HTTPException(502, "Could not authenticate to Stalwart at that JMAP URL") from ex
+    mail_settings.save(db, url, token)
+    db.commit()
+    return {"configured": True, "source": "dashboard", "url": url}
 
 
 @router.get("/api/admin/mailboxes")

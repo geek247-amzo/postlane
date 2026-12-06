@@ -6,7 +6,7 @@
 
 Postlane is a self-hosted email workspace for people and teams. Run it on infrastructure you control and configure your own mail providers, credentials, retention, backups and access policies.
 
-This public repository contains the application source, development guidance and a generic self-hosting example. Mail delivery and provider integrations depend on your own configuration and should be validated in your environment. See [feature status](docs/status.md) for the implementation boundary.
+This public repository contains the application source, deployment example, and self-hosting documentation. New installs can run Postlane with its integrated Stalwart mail server; an existing Mailcow installation still needs a separate mailbox migration and verified DNS cutover before it can be retired. Mail delivery and provider integrations depend on your configuration and must be validated in your environment. See [feature status](docs/status.md) and [the Mailcow retirement gates](docs/mailcow-retirement.md) for the current implementation boundary.
 
 ## Mailbox ownership and Hermes
 
@@ -22,7 +22,7 @@ Release 0.3 adds Human / Shared / AI inbox views, initial per-user mailbox permi
 - Domain ownership verification and DNS inspection; optional Stalwart receiving-alias management.
 - Per-mailbox external AI opt-in and mandatory human approval for generated replies. Automation tokens can prepare drafts but cannot approve or send them.
 - Signed webhook outbox with retries and delivery history, an OpenAPI schema, and an importable n8n example.
-- Docker Compose with HTTPS proxy, app, worker, PostgreSQL, and optional Stalwart mail server.
+- Docker Compose with HTTPS proxy, app, worker, PostgreSQL, and the integrated Stalwart mail server.
 
 ## Run the sample workspace locally
 
@@ -60,7 +60,7 @@ On a fresh Ubuntu 22.04 or 24.04 server, run the installer as root. It installs 
 curl -fsSL https://raw.githubusercontent.com/geek247-amzo/postlane/main/install.sh | sudo bash
 ```
 
-The installer does not configure public DNS, reverse DNS, or a trusted public mail TLS certificate. Finish the Stalwart setup through the local SSH tunnel it prints, create a restricted Stalwart management token, save it as `STALWART_API_TOKEN` in `/opt/postlane/.env`, and restart the app and worker. Then configure DNS and mail security and complete Postlane first-run setup. See [deployment.md](docs/deployment.md) for the operator steps and limitations. Review `install.sh` before running it on a server.
+The installer does not configure public DNS, reverse DNS, or a trusted public mail TLS certificate. Complete Stalwart's first-run setup through the local SSH tunnel it prints, then connect it in Postlane under **Settings → Mail server** with a restricted management key. Postlane verifies and stores that key encrypted. Operator-managed installs can continue using `STALWART_API_URL` and `STALWART_API_TOKEN` in `.env`. Then configure DNS and mail security and complete Postlane first-run setup. Existing Mailcow mailbox history is not imported by this installer. See [deployment.md](docs/deployment.md) and [the Mailcow retirement gates](docs/mailcow-retirement.md) for operator steps and limitations. Review `install.sh` before running it on a server.
 
 For a checkout-based install or upgrade, continue with the manual commands below:
 
@@ -71,7 +71,7 @@ docker compose up -d --build
 docker compose --profile mail up -d stalwart
 ```
 
-Postlane and Stalwart each require initial setup. The application does not automatically create DNS records, issue mail-server certificates, or provision mailbox accounts in Stalwart. No real mail credentials or customer data are included.
+Postlane and Stalwart each require initial setup. Postlane can provision hosted domains and mailbox accounts in Stalwart after its restricted management token is configured. It does not automatically create public DNS records or issue a trusted mail-server certificate. No real mail credentials or customer data are included.
 
 ## Validate
 

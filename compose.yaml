@@ -129,7 +129,7 @@ services:
       options: { max-size: "10m", max-file: "3" }
 
   stalwart:
-    image: stalwartlabs/stalwart:v0.16.22
+    image: stalwartlabs/stalwart:v0.16.27
     restart: unless-stopped
     profiles: [mail]
     environment:

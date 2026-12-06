@@ -257,7 +257,7 @@ def run_deliveries():
 
 
 def reconcile_stalwart_domains():
-    if not os.getenv("STALWART_API_URL") or not config.secret_value("STALWART_API_TOKEN"):
+    if not stalwart.management_status()["configured"]:
         return
     with SessionLocal() as db:
         domains = [d.name for d in db.scalars(select(Domain))]

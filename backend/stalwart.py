@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 import httpx
-from . import config
+from . import config, mail_settings
 from .providers import ProviderError
 
 MAILBOX_PERMISSIONS = (
@@ -18,12 +18,15 @@ MAILBOX_PERMISSIONS = (
 )
 
 
-def call(method, args):
-    url = os.getenv("STALWART_API_URL", "").rstrip("/")
-    try:
-        token = config.secret_value("STALWART_API_TOKEN")
-    except OSError as ex:
-        raise ProviderError("Could not read the Stalwart API credential file") from ex
+def call(method, args, *, url=None, token=None):
+    if url is None or token is None:
+        try:
+            configured_url, configured_token, _ = mail_settings.load()
+        except OSError as ex:
+            raise ProviderError("Could not read the Stalwart API credential file") from ex
+        url = url or configured_url
+        token = token or configured_token
+    url = (url or "").rstrip("/")
     if not url or not token:
         raise ProviderError(
             "Configure STALWART_API_URL and its restricted API token to manage aliases"
@@ -60,6 +63,11 @@ def call(method, args):
         raise ProviderError(
             "Could not complete the Stalwart management request"
         ) from ex
+
+
+def management_status():
+    url, token, source = mail_settings.load()
+    return {"configured": bool(url and token), "url": url, "source": source}
 
 
 def find_domain(name):
@@ -461,7 +469,7 @@ def aliases(address):
         {
             "id": key,
             "email": v["name"] + "@" + names.get(v["domainId"], "unknown"),
-            "enabled": v.get("enabled", True),
+            "enabled": v.get("enable", True),
         }
         for key, v in entries
     ]
@@ -478,15 +486,18 @@ def add_alias(address, alias):
         v.get("name") == local and v.get("domainId") == domain_id for v in raw.values()
     ):
         raise ProviderError("This alias already exists")
-    from .models import uid
-
-    raw[uid()] = {
+    positions = []
+    for key in raw:
+        if not str(key).isdigit():
+            raise ProviderError("Unsupported alias position from the mail server")
+        positions.append(int(key))
+    position = str(max(positions, default=-1) + 1)
+    raw_alias = {
         "name": local,
         "domainId": domain_id,
-        "enabled": True,
         "description": "Managed by Postlane",
     }
-    args = {"update": {account["id"]: {"aliases": raw}}}
+    args = {"update": {account["id"]: {f"aliases/{position}": raw_alias}}}
     if state:
         args["ifInState"] = state
     result = call("x:Account/set", args)
@@ -497,10 +508,14 @@ def add_alias(address, alias):
 def remove_alias(address, alias_id):
     account, state = find_account(address)
     raw = account.get("aliases", {})
-    if not isinstance(raw, dict) or alias_id not in raw:
+    alias_id = str(alias_id)
+    if (
+        not isinstance(raw, dict)
+        or not alias_id.isdigit()
+        or alias_id not in raw
+    ):
         raise ProviderError("Alias not found")
-    del raw[alias_id]
-    args = {"update": {account["id"]: {"aliases": raw}}}
+    args = {"update": {account["id"]: {f"aliases/{alias_id}": None}}}
     if state:
         args["ifInState"] = state
     result = call("x:Account/set", args)

@@ -2,7 +2,7 @@
 
 Created by CloudMonkey. See the [agent setup runbook](agent-setup.md), [security baseline](../SECURITY.md) and [acceptance checklist](release-checklist.md).
 
-The configuration generator writes core secrets to the protected secrets/ directory for read-only Compose mounts; optional provider credentials use container environment variables. For an existing .env without secret files, run `python3 scripts/sync_secrets.py`. It refuses to replace an existing value. Both storage forms remain accessible to host administrators. Stalwart is the only integrated self-hosted mail engine. Set `STALWART_API_URL` to the trusted HTTPS JMAP endpoint ending in `/jmap` and configure `STALWART_API_TOKEN` as a restricted management credential. Public port 443 remains assigned to the application gateway; Stalwart's management HTTPS listener is available internally and on host loopback only.
+The configuration generator writes core secrets to the protected secrets/ directory for read-only Compose mounts; optional provider credentials use container environment variables. For an existing .env without secret files, run `python3 scripts/sync_secrets.py`. It refuses to replace an existing value. Both storage forms remain accessible to host administrators. Stalwart is the only integrated self-hosted mail engine. Configure its trusted HTTPS JMAP endpoint ending in `/jmap` and a restricted management key either in **Settings → Mail server** or through protected `STALWART_API_URL` and `STALWART_API_TOKEN` environment settings. The dashboard verifies the key and stores it encrypted in PostgreSQL. Public port 443 remains assigned to the application gateway; Stalwart's management HTTPS listener is available internally and on host loopback only.
 
 This is an initial implementation for 3 domains and 10 mailboxes. The application build and API tests run locally. Docker startup, PostgreSQL integration, Stalwart administration, OAuth consent, and real email delivery still require validation on the target server. Do not import production mail until the installation checks below pass.
 
@@ -30,7 +30,7 @@ docker compose --profile mail up -d stalwart
 docker compose logs stalwart
 ```
 
-The image is pinned to Stalwart `v0.16.22`, using the current `/etc/stalwart` and `/var/lib/stalwart` volume layout. Follow the [Stalwart Docker setup wizard](https://stalw.art/docs/install/platform/docker/) for initial server configuration. The admin ports in this Compose file bind only to host loopback; access the wizard through an SSH tunnel:
+The image is pinned to Stalwart `v0.16.27`, using the `/etc/stalwart` and `/var/lib/stalwart` volume layout. This release is the supported source version for Stalwart's documented 0.16-to-1.x migration; do not change the image tag against an existing data volume without following that migration. Follow the [Stalwart Docker setup wizard](https://stalw.art/docs/install/platform/docker/) for initial server configuration. The admin ports in this Compose file bind only to host loopback; access the wizard through an SSH tunnel:
 
 ```sh
 ssh -L 8080:127.0.0.1:8080 admin@YOUR_SERVER
@@ -69,7 +69,7 @@ The current sync imports up to the most recent 100 messages per configured IMAP 
 
 ## 4. Hosted receiving aliases
 
-Set `STALWART_API_URL` to the full trusted HTTPS JMAP endpoint ending in `/jmap` and `STALWART_API_TOKEN` to a restricted Stalwart credential. Required management permissions: `sysDomainQuery`, `sysDomainGet`, `sysAccountQuery`, `sysAccountGet`, and `sysAccountUpdate`. Keep this credential on the server; never put it in a browser or n8n workflow. Supply only the minimum permissions your Stalwart deployment supports for this operation.
+Configure the full trusted HTTPS JMAP endpoint ending in `/jmap` and a restricted Stalwart credential in **Settings → Mail server**. Postlane verifies the credential and stores it encrypted in PostgreSQL. Existing operator-managed deployments can instead set `STALWART_API_URL` and `STALWART_API_TOKEN` in `.env`; environment settings take precedence and are read-only in the dashboard. Required management permissions depend on enabled features: domain/account query, get, create, update and delete; mailbox delegation; aliases, quotas and catch-all updates; plus queue and relay permissions if those controls are used. Keep environment credentials on the server; never put them in a browser or n8n workflow. Grant only the minimum permissions supported by the selected Stalwart release.
 
 Use **Mailbox settings → Receiving aliases** to list, add, and remove aliases on the actual Stalwart account. The alias domain must already exist in Stalwart and be verified in Postlane. Changes use JMAP state preconditions to avoid silently overwriting another administrator's update. This adapter follows the [Stalwart Account API](https://stalw.art/docs/ref/object/account/); it has not been tested against a live server in this environment.
 
@@ -89,7 +89,7 @@ Back up PostgreSQL, Stalwart's configuration/data, application configuration, en
 
 For a consistent initial backup, stop the app and worker to quiesce application writes, dump PostgreSQL using `pg_dump`, and take a Stalwart-supported backup or stop Stalwart before snapshotting its volumes. A raw copy of a live database volume is not a reliable database backup. Capture keys/configuration in the same protected recovery set, encrypt off-host, then restart services. Test restoring to an isolated installation before accepting production mail.
 
-Images are version-pinned, but no automatic upgrade or database migration framework is installed yet. The initial schema is created at startup. Before deploying future schema changes, add a reviewed migration, test it against a restored database, and document whether rollback requires a backup restore. Do not downgrade database or Stalwart versions against newer data directories.
+Images are version-pinned, but no automatic upgrade or database migration framework is installed yet. The initial schema is created at startup. Before deploying future schema changes, add a reviewed migration, test it against a restored database, and document whether rollback requires a backup restore. Do not downgrade database or Stalwart versions against newer data directories. Stalwart 1.x cannot open a 0.16 data store in place; use Stalwart's migration tool and a new target store.
 
 For resale, generate a new `.env` and new volumes on each customer's VM. Never copy your live database, sessions, MFA secrets, provider tokens, or API keys. Review third-party licenses before distributing a bundled product. n8n is an external integration; it is not bundled in this Compose stack.
 
