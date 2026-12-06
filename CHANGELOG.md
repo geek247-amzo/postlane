@@ -5,6 +5,8 @@
 - Add one-command Ubuntu installation for Postlane, PostgreSQL, and Stalwart.
 - Make Stalwart the only integrated self-hosted mail engine for domains, hosted mailboxes, aliases, quotas, DKIM diagnostics, outbound queue, and relay management.
 - Remove Mailcow runtime integration and replace its administrator inventory with a sanitized Stalwart inventory.
+- Pin the migration rehearsal image to Stalwart 0.16.27 and align receiving-alias mutations with indexed JMAP patch semantics.
+- Correct the documented management endpoint and clarify which hosted-mail provisioning steps still require an operator.
 
 ## 0.3.0 — 2026-11-20
 

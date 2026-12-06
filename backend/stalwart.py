@@ -461,7 +461,7 @@ def aliases(address):
         {
             "id": key,
             "email": v["name"] + "@" + names.get(v["domainId"], "unknown"),
-            "enabled": v.get("enabled", True),
+            "enabled": v.get("enable", True),
         }
         for key, v in entries
     ]
@@ -478,15 +478,18 @@ def add_alias(address, alias):
         v.get("name") == local and v.get("domainId") == domain_id for v in raw.values()
     ):
         raise ProviderError("This alias already exists")
-    from .models import uid
-
-    raw[uid()] = {
+    positions = []
+    for key in raw:
+        if not str(key).isdigit():
+            raise ProviderError("Unsupported alias position from the mail server")
+        positions.append(int(key))
+    position = str(max(positions, default=-1) + 1)
+    raw_alias = {
         "name": local,
         "domainId": domain_id,
-        "enabled": True,
         "description": "Managed by Postlane",
     }
-    args = {"update": {account["id"]: {"aliases": raw}}}
+    args = {"update": {account["id"]: {f"aliases/{position}": raw_alias}}}
     if state:
         args["ifInState"] = state
     result = call("x:Account/set", args)
@@ -497,10 +500,14 @@ def add_alias(address, alias):
 def remove_alias(address, alias_id):
     account, state = find_account(address)
     raw = account.get("aliases", {})
-    if not isinstance(raw, dict) or alias_id not in raw:
+    alias_id = str(alias_id)
+    if (
+        not isinstance(raw, dict)
+        or not alias_id.isdigit()
+        or alias_id not in raw
+    ):
         raise ProviderError("Alias not found")
-    del raw[alias_id]
-    args = {"update": {account["id"]: {"aliases": raw}}}
+    args = {"update": {account["id"]: {f"aliases/{alias_id}": None}}}
     if state:
         args["ifInState"] = state
     result = call("x:Account/set", args)

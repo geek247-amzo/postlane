@@ -27,7 +27,7 @@ For Gmail inside Work, connect the Gmail account as a mailbox first, sync it, en
 
 ## Stalwart
 
-Use the pinned v0.16 API, with an HTTPS endpoint ending `/api`. The Compose MAIL_HOST network alias routes app/worker connections directly to Stalwart while retaining certificate hostname verification. Its HTTPS listener needs a trusted certificate. Public port 443 belongs to the application gateway; public JMAP discovery is not routed by this deployment.
+Use the pinned Stalwart v0.16.27 JMAP API, with an HTTPS endpoint ending `/jmap`. The Compose MAIL_HOST network alias routes app/worker connections directly to Stalwart while retaining certificate hostname verification. Its HTTPS listener needs a trusted certificate. Public port 443 belongs to the application gateway; public JMAP discovery is not routed by this deployment.
 
 The management credential needs `sysDomainQuery`, `sysDomainGet`, `sysAccountQuery`, `sysAccountGet`, and `sysAccountUpdate`. Restrict further where your server supports it. Account update permission is powerful: store the token only on the host. The adapter exposes receiving-alias changes, never an arbitrary management proxy. Domains must exist in Stalwart and be verified in Postlane. See [Stalwart Account API](https://stalw.art/docs/ref/object/account/).
 

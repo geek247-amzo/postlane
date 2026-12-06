@@ -30,7 +30,7 @@ docker compose --profile mail up -d stalwart
 docker compose logs stalwart
 ```
 
-The image is pinned to Stalwart `v0.16.22`, using the current `/etc/stalwart` and `/var/lib/stalwart` volume layout. Follow the [Stalwart Docker setup wizard](https://stalw.art/docs/install/platform/docker/) for initial server configuration. The admin ports in this Compose file bind only to host loopback; access the wizard through an SSH tunnel:
+The image is pinned to Stalwart `v0.16.27`, using the `/etc/stalwart` and `/var/lib/stalwart` volume layout. This release is the supported source version for Stalwart's documented 0.16-to-1.x migration; do not change the image tag against an existing data volume without following that migration. Follow the [Stalwart Docker setup wizard](https://stalw.art/docs/install/platform/docker/) for initial server configuration. The admin ports in this Compose file bind only to host loopback; access the wizard through an SSH tunnel:
 
 ```sh
 ssh -L 8080:127.0.0.1:8080 admin@YOUR_SERVER
@@ -89,7 +89,7 @@ Back up PostgreSQL, Stalwart's configuration/data, application configuration, en
 
 For a consistent initial backup, stop the app and worker to quiesce application writes, dump PostgreSQL using `pg_dump`, and take a Stalwart-supported backup or stop Stalwart before snapshotting its volumes. A raw copy of a live database volume is not a reliable database backup. Capture keys/configuration in the same protected recovery set, encrypt off-host, then restart services. Test restoring to an isolated installation before accepting production mail.
 
-Images are version-pinned, but no automatic upgrade or database migration framework is installed yet. The initial schema is created at startup. Before deploying future schema changes, add a reviewed migration, test it against a restored database, and document whether rollback requires a backup restore. Do not downgrade database or Stalwart versions against newer data directories.
+Images are version-pinned, but no automatic upgrade or database migration framework is installed yet. The initial schema is created at startup. Before deploying future schema changes, add a reviewed migration, test it against a restored database, and document whether rollback requires a backup restore. Do not downgrade database or Stalwart versions against newer data directories. Stalwart 1.x cannot open a 0.16 data store in place; use Stalwart's migration tool and a new target store.
 
 For resale, generate a new `.env` and new volumes on each customer's VM. Never copy your live database, sessions, MFA secrets, provider tokens, or API keys. Review third-party licenses before distributing a bundled product. n8n is an external integration; it is not bundled in this Compose stack.
 

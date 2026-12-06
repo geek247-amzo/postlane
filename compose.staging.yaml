@@ -64,7 +64,7 @@ services:
     mem_limit: 256m
 
   stalwart:
-    image: stalwartlabs/stalwart:v0.16.22
+    image: stalwartlabs/stalwart:v0.16.27
     init: true
     environment:
       STALWART_PUBLIC_URL: https://mail.stage.example.org

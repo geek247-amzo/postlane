@@ -162,14 +162,12 @@ def test_hosted_quota_is_readable_with_a_grant_and_writable_only_by_admin(
     assert client.get(path).status_code == 404
 
 
-def test_alias_update_preserves_existing_aliases_and_uses_state(monkeypatch):
+def test_alias_update_uses_indexed_patch_and_state(monkeypatch):
     account = {
         "id": "acct1",
         "name": "hello",
         "domainId": "domain1",
-        "aliases": {
-            "existing": {"name": "support", "domainId": "domain1", "enabled": True}
-        },
+        "aliases": {"0": {"name": "support", "domainId": "domain1", "enable": True}},
     }
     monkeypatch.setattr(stalwart, "find_account", lambda address: (account, "state1"))
     monkeypatch.setattr(stalwart, "find_domain", lambda name: "domain1")
@@ -183,9 +181,9 @@ def test_alias_update_preserves_existing_aliases_and_uses_state(monkeypatch):
     stalwart.add_alias("hello@example.com", "sales@example.com")
     args = calls[0][1]
     assert args["ifInState"] == "state1"
-    aliases = args["update"]["acct1"]["aliases"]
-    assert aliases["existing"]["name"] == "support"
-    assert any(a["name"] == "sales" for a in aliases.values())
+    aliases = args["update"]["acct1"]
+    assert aliases["aliases/1"]["name"] == "sales"
+    assert aliases["aliases/1"]["domainId"] == "domain1"
 
 
 def test_alias_api_requires_verified_domain(client, mailbox, monkeypatch):
