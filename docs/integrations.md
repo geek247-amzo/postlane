@@ -4,11 +4,11 @@ Created by CloudMonkey. Values marked configured in Settings have not necessaril
 
 | Integration        | Required configuration                                          | Acceptance test                                                                   |
 | ------------------ | --------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Hosted Stalwart    | Wizard, domains/accounts, trusted TLS, MAIL_ALLOWED_HOSTS       | Receive externally, sync, send to approved recipient, reject open relay           |
+| Hosted Stalwart    | Stalwart bootstrap, restricted management key, domains/accounts, trusted TLS, MAIL_ALLOWED_HOSTS | Receive externally, sync, send to approved recipient, reject open relay |
 | External IMAP/SMTP | Exact allowlisted hostnames, TLS ports and account credentials  | Sync recent mail, change read state, send, revoke credentials and observe failure |
 | Gmail              | GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET                         | Consent, bounded sync, send, token refresh and revocation                         |
 | Microsoft          | MICROSOFT_CLIENT_ID / MICROSOFT_CLIENT_SECRET                   | Organizational consent, sync/send, refresh and revoked consent                    |
-| Hosted Stalwart    | Settings → Mail server or STALWART_API_URL / STALWART_API_TOKEN | Management key verified and encrypted; provisioning and delivery checks          |
+| Hosted Stalwart API | Settings → Mail server or STALWART_API_URL / STALWART_API_TOKEN | Management key verified and encrypted; provisioning and delivery checks         |
 | Receiving aliases  | Stalwart management access                                      | Create/list/remove alias, actual delivery, unauthorized domain denied             |
 | External AI        | AI_BASE_URL / AI_API_KEY / AI_MODEL and mailbox opt-in          | Disabled mailbox denied; selected-message draft; approval required after edits    |
 | n8n API            | Mailbox-scoped expiring bearer key                              | Invoice labeling works; unrelated mailbox and sending denied                      |
