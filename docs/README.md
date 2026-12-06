@@ -6,6 +6,7 @@ Postlane is created by CloudMonkey. Start with the guide for your role:
 | --- | --- |
 | Install on Ubuntu | [Deployment](deployment.md) |
 | Retire Mailcow safely | [Mailcow retirement and Stalwart cutover](mailcow-retirement.md) |
+| Fix the Stalwart 0.16 admin login mismatch | [Stalwart setup troubleshooting](stalwart-troubleshooting.md) |
 | Complete setup as a developer or agent | [Agent setup runbook](agent-setup.md), [AGENTS.md](../AGENTS.md) |
 | Secure the server and containers | [Security policy and baseline](../SECURITY.md) |
 | Connect mail providers, AI and n8n | [Integrations](integrations.md) |
